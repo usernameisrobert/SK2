@@ -9,6 +9,7 @@ function _init()
     
     config = {
         friction = 0.9
+        speed = 1
     }
 
     load_spr("GU","./GreenU.png","nearest")
@@ -30,19 +31,19 @@ function _update()
     p.vy = p.vy * config.friction
     p.vx = p.vx * config.friction
     if btn("KeyW") then
-        p.vy = p.vy - 3
+        p.vy = p.vy - config.speed
         p.d="U"
     end
     if btn("KeyA") then
-        p.vx = p.vx - 3
+        p.vx = p.vx - config.speed
         p.d="L"
     end
     if btn("KeyS") then
-        p.vy = p.vy + 3
+        p.vy = p.vy + config.speed
         p.d="D"
     end
     if btn("KeyD") then
-        p.vx = p.vx + 3
+        p.vx = p.vx + config.speed
         p.d="R"
     end
     spr("R" .. p.d,p.x,p.y,5,5)

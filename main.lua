@@ -4,8 +4,8 @@ y = 0
 
 function _update()
     t = t + 1
-    y=math.cos(t/20)*10
-    x=math.sin(t/20)*10
+    y=(math.cos(t/20)*50)+100
+    x=(math.sin(t/20)*50)+100
 end
 
 function _draw()

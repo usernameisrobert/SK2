@@ -3,8 +3,8 @@ function _init()
     p = {
         x=100, 
         y=100, 
-        vx=0
-        vy=0
+        vx=0,
+        vy=0,
         d="M"}
     
     config = {

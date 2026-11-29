@@ -1,6 +1,6 @@
 
 function _init()
-    p = {x=100, y=100, d="U"}
+    p = {x=100, y=100, d="M"}
 
     load_spr("GU","./GreenU.png","nearest")
     load_spr("GD","./GreenD.png","nearest")
@@ -10,10 +10,12 @@ function _init()
     load_spr("RD","./RockD.png","nearest")
     load_spr("RL","./RockL.png","nearest")
     load_spr("RR","./RockR.png","nearest")
+    load_spr("RM","./RockM.png","nearest")
 end
 
 function _update()
     cls()
+    p.d="M"
     if btn("KeyW") then
         p.y = p.y - 3
         p.d="U"

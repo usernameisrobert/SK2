@@ -6,6 +6,10 @@ function _init()
     load_spr("GD","./GreenD.png","nearest")
     load_spr("GL","./GreenL.png","nearest")
     load_spr("GR","./GreenR.png","nearest")
+    load_spr("RU","./RockU.png","nearest")
+    load_spr("RD","./RockD.png","nearest")
+    load_spr("RL","./RockL.png","nearest")
+    load_spr("RR","./RockR.png","nearest")
 end
 
 function _update()
@@ -26,5 +30,5 @@ function _update()
         p.x = p.x + 3
         p.d="R"
     end
-    spr("G" .. p.d,p.x,p.y,5,5)
+    spr("R" .. p.d,p.x,p.y,5,5)
 end

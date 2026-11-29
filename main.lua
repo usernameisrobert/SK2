@@ -9,8 +9,8 @@ function _init()
     
     config = {
         friction = 0.8,
-        speed = 0.2,
-        runspeed = 0.5
+        speed = 0.3,
+        runspeed = 1
     }
 
     load_spr("GU","./GreenU.png","nearest")

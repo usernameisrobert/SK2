@@ -12,11 +12,11 @@ function _update()
     cls()
     if btn("KeyW") then
         p.y = p.y - 3
-    else if btn("KeyA") then
+    elseif btn("KeyA") then
         p.x = p.x - 3
-    else if btn("KeyS") then
+    elseif btn("KeyS") then
         p.y = p.y + 3
-    else if btn("KeyD") then
+    elseif btn("KeyD") then
         p.x = p.x + 3
     end
     spr("G" .. p.d,200,100,5,5)

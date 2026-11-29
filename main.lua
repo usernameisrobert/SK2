@@ -5,5 +5,5 @@ end
 
 function _update()
     cls()
-    spr("GU",0,0,5,5)
+    spr("GU",100,100,5,5)
 end

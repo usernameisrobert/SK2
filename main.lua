@@ -5,7 +5,10 @@ function _init()
         y=100, 
         vx=0,
         vy=0,
-        d="M"}
+        d="M",
+        cx=0,
+        cy=0,
+    }
     
     config = {
         friction = 0.8,
@@ -24,8 +27,14 @@ function _init()
     load_spr("RM","./RockM.png","nearest")
 end
 
+function lerp(a, b, t)
+    return a + (b - a) * t
+end
+
 function _update()
     cls()
+    p.cx = lerp(p.cx, p.x, 0.5)
+    p.cy = lerp(p.cy, p.y, 0.5)
     p.d="M"
     p.x = p.x + p.vx
     p.y = p.y + p.vy

@@ -1,6 +1,6 @@
 
 function _init()
-    p = {x:100, y:100, d="U"}
+    p = {x=100, y=100, d="U"}
 
     load_spr("GU","./GreenU.png","nearest")
     load_spr("GD","./GreenD.png","nearest")

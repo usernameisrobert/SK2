@@ -1,4 +1,4 @@
 function _update()
     cls()
-    circfill(10,10,10)
+    circfill(100,100,100)
 end

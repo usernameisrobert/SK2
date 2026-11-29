@@ -9,6 +9,8 @@ function _init()
         cx=0,
         cy=0,
     }
+
+    s = {{x=100,y=100,d="D"}}
     
     config = {
         friction = 0.8,
@@ -61,4 +63,5 @@ function _update()
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
     spr("R" .. p.d,p.x-p.cx,p.y-p.cy,5,5)
+    spr("G" .. s[1].d,s[1].x-p.cx,s[1].y-p.cy,5,5)
 end

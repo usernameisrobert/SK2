@@ -30,6 +30,15 @@
   </script>
 </head>
 <body>
+  <pre id="err" style="position:fixed;top:10px;left:10px;color:#f38ba8;font:14px monospace;z-index:999;white-space:pre-wrap;"></pre>
+<script>
+  window.addEventListener('error', (e) => {
+    document.getElementById('err').textContent += 'Error: ' + e.message + '\n';
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    document.getElementById('err').textContent += 'Promise Error: ' + e.reason + '\n';
+  });
+</script>
   <script type="module" src="./engine.js"></script>
 </body>
 </html>

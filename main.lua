@@ -1,6 +1,15 @@
 
 function _init()
-    p = {x=100, y=100, d="M"}
+    p = {
+        x=100, 
+        y=100, 
+        vx=0
+        vy=0
+        d="M"}
+    
+    config = {
+        friction = 0.3
+    }
 
     load_spr("GU","./GreenU.png","nearest")
     load_spr("GD","./GreenD.png","nearest")
@@ -16,20 +25,24 @@ end
 function _update()
     cls()
     p.d="M"
+    p.x = p.x + p.vx
+    p.y = p.y + p.vy
+    p.vy = p.vy * config.friction
+    p.vx = p.vx * config.friction
     if btn("KeyW") then
-        p.y = p.y - 3
+        p.vy = p.vy - 3
         p.d="U"
     end
     if btn("KeyA") then
-        p.x = p.x - 3
+        p.vx = p.vx - 3
         p.d="L"
     end
     if btn("KeyS") then
-        p.y = p.y + 3
+        p.vy = p.vy + 3
         p.d="D"
     end
     if btn("KeyD") then
-        p.x = p.x + 3
+        p.vx = p.vx + 3
         p.d="R"
     end
     spr("R" .. p.d,p.x,p.y,5,5)

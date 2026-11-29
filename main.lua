@@ -8,7 +8,7 @@ function _init()
         d="M"}
     
     config = {
-        friction = 0.9
+        friction = 0.9,
         speed = 1
     }
 

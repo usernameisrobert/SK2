@@ -19,5 +19,5 @@ function _update()
     elseif btn("KeyD") then
         p.x = p.x + 3
     end
-    spr("G" .. p.d,200,100,5,5)
+    spr("G" .. p.d,p.x,p.y,5,5)
 end

@@ -15,30 +15,31 @@
       align-items: center;
       justify-content: center;
     }
-    canvas {
-      display: block;
-      transform-origin: center center;
+    canvas { display: block; transform-origin: center center; }
+    #err {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      color: #f38ba8;
+      font: 14px/1.4 monospace;
+      z-index: 999;
+      white-space: pre-wrap;
+      pointer-events: none;
     }
   </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "wasmoon": "https://esm.sh/wasmoon@1.16.0",
-        "pixi.js": "https://esm.sh/pixi.js@8.6.6"
-      }
-    }
-  </script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js"></script>
 </head>
 <body>
-  <pre id="err" style="position:fixed;top:10px;left:10px;color:#f38ba8;font:14px monospace;z-index:999;white-space:pre-wrap;"></pre>
-<script>
-  window.addEventListener('error', (e) => {
-    document.getElementById('err').textContent += 'Error: ' + e.message + '\n';
-  });
-  window.addEventListener('unhandledrejection', (e) => {
-    document.getElementById('err').textContent += 'Promise Error: ' + e.reason + '\n';
-  });
-</script>
-  <script type="module" src="./engine.js"></script>
+  <pre id="err"></pre>
+  <script>
+    window.addEventListener('error', (e) => {
+      document.getElementById('err').textContent += e.message + '\n';
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      document.getElementById('err').textContent += (e.reason?.stack || e.reason) + '\n';
+    });
+  </script>
+  <script src="./engine.js"></script>
 </body>
 </html>

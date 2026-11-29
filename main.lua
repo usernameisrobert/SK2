@@ -3,9 +3,9 @@ x = 0
 y = 0
 
 function _update()
-    t+=1
-    x=sin(t/20)*10
-    y=cos(t/20)*10
+    t = t + 1
+    y=math.cos(t/20)*10
+    x=math.sin(t/20)*10
     cls(0x000000)
     circfill(100+x,100+y,100,0xFFFFFF)
     line(80+x,170+y,90+x,180+y,0x000000)

@@ -60,5 +60,5 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    spr("R" .. p.d,p.x,p.y,5,5)
+    spr("R" .. p.d,p.x-p.cx,p.y-p.cy,5,5)
 end

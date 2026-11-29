@@ -1,4 +1,6 @@
 t = 0
+x = 0
+y = 0
 
 function _update()
     t+=1

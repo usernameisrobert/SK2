@@ -12,15 +12,19 @@ function _update()
     cls()
     if btn("KeyW") then
         p.y = p.y - 3
+        p.d="U"
     end
     if btn("KeyA") then
         p.x = p.x - 3
+        p.d="L"
     end
     if btn("KeyS") then
         p.y = p.y + 3
+        p.d="D"
     end
     if btn("KeyD") then
         p.x = p.x + 3
+        p.d="R"
     end
     spr("G" .. p.d,p.x,p.y,5,5)
 end

@@ -46,6 +46,11 @@ end
 
 function _update()
     cls()
+    for i=1,30 do
+        for j=1,30 do
+            spr("TG",(i*80)-p.cx,(j*80)-p.cy,5,5)
+        end
+    end
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)
     p.cy = lerp(p.cy, p.y - (height()/2), 0.25)
     p.d="M"
@@ -149,9 +154,4 @@ function _update()
     4, 
     4, 
     math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))
-    for i=1,30 do
-        for j=1,30 do
-            spr("TG",(i*80)-p.cx,(j*80)-p.cy,5,5)
-        end
-    end
 end

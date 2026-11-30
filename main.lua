@@ -57,13 +57,16 @@ function lerp(a, b, t)
     return a + (b - a) * t
 end
 
-function _update()
+function _update(dt)
+    dt = (dt or (1/60)) * 60
     cls()
-    if mustimer == 0 then
+    if mustimer <= 0 and mustimer > -1 then
         snd("son1")
         mustimer = 3141
     end
-    mustimer = mustimer-1
+    if mustimer > 0 then
+        mustimer = mustimer - dt
+    end
     for i=0,math.floor(width()/80)+1 do
         for j=0,math.floor(height()/80)+1 do
             if not g[((i))+(math.floor(p.cx/80))] then
@@ -79,32 +82,32 @@ function _update()
             spr("T" .. g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].t,((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].d)
         end
     end
-    p.cx = lerp(p.cx, p.x - (width()/2), 0.25)
-    p.cy = lerp(p.cy, p.y - (height()/2), 0.25)
+    p.cx = lerp(p.cx, p.x - (width()/2), 1 - ((1 - 0.25) ^ dt))
+    p.cy = lerp(p.cy, p.y - (height()/2), 1 - ((1 - 0.25) ^ dt))
     p.d="M"
-    p.x = p.x + p.vx
-    p.y = p.y + p.vy
-    p.vy = p.vy * config.friction
-    p.vx = p.vx * config.friction
+    p.x = p.x + p.vx * dt
+    p.y = p.y + p.vy * dt
+    p.vy = p.vy * (config.friction ^ dt)
+    p.vx = p.vx * (config.friction ^ dt)
     if btn("KeyW") then
-        p.vy = p.vy - config.speed
+        p.vy = p.vy - config.speed * dt
         p.d="U"
-        if btn("shift") then p.vy = p.vy - config.runspeed end
+        if btn("shift") then p.vy = p.vy - config.runspeed * dt end
     end
     if btn("KeyA") then
-        p.vx = p.vx - config.speed
+        p.vx = p.vx - config.speed * dt
         p.d="L"
-        if btn("shift") then p.vx = p.vx - config.runspeed end
+        if btn("shift") then p.vx = p.vx - config.runspeed * dt end
     end
     if btn("KeyS") then
-        p.vy = p.vy + config.speed
+        p.vy = p.vy + config.speed * dt
         p.d="D"
-        if btn("shift") then p.vy = p.vy + config.runspeed end
+        if btn("shift") then p.vy = p.vy + config.runspeed * dt end
     end
     if btn("KeyD") then
-        p.vx = p.vx + config.speed
+        p.vx = p.vx + config.speed * dt
         p.d="R"
-        if btn("shift") then p.vx = p.vx + config.runspeed end
+        if btn("shift") then p.vx = p.vx + config.runspeed * dt end
     end
     if btn("lmb") and mustimer<0 then
         mustimer = 5
@@ -126,7 +129,7 @@ function _update()
     else
         lastlmb = false
     end
-    p.cool = p.cool - 1
+    p.cool = p.cool - dt
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
         ssx=s[i].x-p.cx -- so fucking close to sex
@@ -138,9 +141,9 @@ function _update()
     end
     for i = #b, 1, -1 do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
-        b[i].x = b[i].x + ((math.cos(b[i].d)*16))
-        b[i].y = b[i].y + ((math.sin(b[i].d)*16))
-        b[i].t = b[i].t - 1
+        b[i].x = b[i].x + ((math.cos(b[i].d)*16)) * dt
+        b[i].y = b[i].y + ((math.sin(b[i].d)*16)) * dt
+        b[i].t = b[i].t - dt
         for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
@@ -150,7 +153,7 @@ function _update()
                 end
             end
         end
-        if b[i].t == 0 then
+        if b[i].t <= 0 then
             table.remove(b,i)
         end
     end
@@ -170,14 +173,14 @@ function _update()
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
-    if math.random(80)==1 then
+    if math.random() < (1 - ((1 - (1/80)) ^ dt)) then
         d=math.random()*(math.pi*2)
         table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)
     for i = 1, #s do
         slimedir = math.atan(s[i].y-p.y, s[i].x-p.x)
-        s[i].x = s[i].x - math.cos(slimedir)
-        s[i].y = s[i].y - math.sin(slimedir)
+        s[i].x = s[i].x - math.cos(slimedir) * dt
+        s[i].y = s[i].y - math.sin(slimedir) * dt
         if math.deg(slimedir) < 45 and math.deg(slimedir) > -45 then
             s[i].d = "L"
         elseif math.deg(slimedir) < 135 and math.deg(slimedir) > 45 then

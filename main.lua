@@ -137,9 +137,9 @@ function _update()
         elseif math.deg(slimedir) < 135 and math.deg(slimedir) > 45 then
             s[i].d = "U"
         elseif math.deg(slimedir) < 135 and math.deg(slimedir) > -135 then
-            s[i].d = "R"
-        else
             s[i].d = "D"
+        else
+            s[i].d = "R"
         end
     end
     spr("G",

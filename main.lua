@@ -137,7 +137,7 @@ function _update()
     end
     if math.random(80)==1 then
         d=math.random()*(math.pi*2)
-        table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D", h=3})
+        table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)
     for i = 1, #s do
         slimedir = math.atan(s[i].y-p.y, s[i].x-p.x)

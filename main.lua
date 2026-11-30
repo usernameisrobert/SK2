@@ -9,7 +9,7 @@ function _init()
         cy=0,
     }
 
-    s = {{x=100,y=100,d="D"}}
+    s = {x=100,y=100,d="D"}
 
     e = {}
     
@@ -63,8 +63,13 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
+    if btn("KeyE") then
+        table.insert(s, {x=p.x, y=p.y, d="D"})
+    end
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d})
-    table.insert(e, {x=s[1].x-p.cx,y=s[1].y-p.cy,s="G" .. s[1].d})
+    for i = 1, #s do
+        table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[1].d})
+    end
     for i = 1, #e do
         mx = 0
         mxv = math.huge

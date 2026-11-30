@@ -43,7 +43,7 @@ end
 
 function _update()
     cls()
-    scrprint("deadguy", 16, 16, 16, 0xffffff, "main")
+    scrprint("deadguy", 16, 16, 32, 0xffffff88, "main")
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)
     p.cy = lerp(p.cy, p.y - (height()/2), 0.25)
     p.d="M"

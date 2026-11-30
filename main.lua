@@ -1,4 +1,10 @@
 function _init()
+    load_font("main","./Tiny5-Regular.ttf",false)
+
+    cls(#008800)
+
+    scrprint("LOADING!!", 90, 90, 90, 0xffffff, "main")
+
     p = {
         x=100, 
         y=100, 
@@ -37,7 +43,6 @@ function _init()
     load_spr("G","./pistol.png","nearest")
     load_spr("B","./bullet.png","nearest")
     load_spr("TG","./grass.png","nearest")
-    load_font("main","./Tiny5-Regular.ttf",false)
 end
 
 function lerp(a, b, t)

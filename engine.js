@@ -1,396 +1,731 @@
-const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
+(async function () {
+  const errorOverlay = document.getElementById('error-overlay');
 
-function showError(msg) {
-  console.error(msg);
-  const el = document.getElementById('err');
-  if (el) el.textContent += msg + '\n';
-}
-
-// --- Canvas & Display State ---
-const viewState = {
-  customRes: false,
-  width: window.innerWidth,
-  height: window.innerHeight,
-  scaleMode: 'fit',        // 'fit' | 'fill' | 'stretch' | 'original'
-  canvasFilter: 'bilinear' // 'bilinear' | 'nearest'
-};
-
-let app = null;
-
-function applyCanvasLayout() {
-  if (!app) return;
-  const winW = window.innerWidth;
-  const winH = window.innerHeight;
-
-  if (!viewState.customRes) {
-    viewState.width = winW;
-    viewState.height = winH;
+  function showError(err) {
+    console.error(err);
+    errorOverlay.style.display = 'block';
+    errorOverlay.textContent = String(err && err.stack ? err.stack : err);
   }
 
-  if (app.renderer.width !== viewState.width || app.renderer.height !== viewState.height) {
-    app.renderer.resize(viewState.width, viewState.height);
-  }
+  window.addEventListener('error', (e) => showError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => showError(e.reason));
 
-  const canvas = app.view;
-  canvas.style.imageRendering = viewState.canvasFilter === 'nearest' ? 'pixelated' : 'auto';
-
-  if (!viewState.customRes) {
-    canvas.style.width = `${winW}px`;
-    canvas.style.height = `${winH}px`;
-    return;
-  }
-
-  const cw = viewState.width;
-  const ch = viewState.height;
-
-  if (viewState.scaleMode === 'original') {
-    canvas.style.width = `${cw}px`;
-    canvas.style.height = `${ch}px`;
-  } else if (viewState.scaleMode === 'stretch') {
-    canvas.style.width = `${winW}px`;
-    canvas.style.height = `${winH}px`;
-  } else if (viewState.scaleMode === 'fit') {
-    const scale = Math.min(winW / cw, winH / ch);
-    canvas.style.width = `${Math.floor(cw * scale)}px`;
-    canvas.style.height = `${Math.floor(ch * scale)}px`;
-  } else if (viewState.scaleMode === 'fill') {
-    const scale = Math.max(winW / cw, winH / ch);
-    canvas.style.width = `${Math.ceil(cw * scale)}px`;
-    canvas.style.height = `${Math.ceil(ch * scale)}px`;
-  }
-}
-
-window.addEventListener('resize', applyCanvasLayout);
-
-// --- Input State ---
-const activeInputs = new Set();
-const mouse = { x: 0, y: 0 };
-
-const keyAliases = {
-  left: 'arrowleft', right: 'arrowright', up: 'arrowup', down: 'arrowdown',
-  space: 'space', enter: 'enter', esc: 'escape', shift: 'shiftleft',
-  ctrl: 'controlleft', z: 'keyz', x: 'keyx', c: 'keyc'
-};
-
-window.addEventListener('keydown', (e) => {
-  activeInputs.add(e.code.toLowerCase());
-  activeInputs.add(e.key.toLowerCase());
-});
-window.addEventListener('keyup', (e) => {
-  activeInputs.delete(e.code.toLowerCase());
-  activeInputs.delete(e.key.toLowerCase());
-});
-window.addEventListener('mousedown', (e) => {
-  if (e.button === 0) { activeInputs.add('mouse1'); activeInputs.add('lmb'); }
-  if (e.button === 1) { activeInputs.add('mouse3'); activeInputs.add('mmb'); }
-  if (e.button === 2) { activeInputs.add('mouse2'); activeInputs.add('rmb'); }
-});
-window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) { activeInputs.delete('mouse1'); activeInputs.delete('lmb'); }
-  if (e.button === 1) { activeInputs.delete('mouse3'); activeInputs.delete('mmb'); }
-  if (e.button === 2) { activeInputs.delete('mouse2'); activeInputs.delete('rmb'); }
-});
-window.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('mousemove', (e) => {
-  if (!app) return;
-  const rect = app.view.getBoundingClientRect();
-  mouse.x = (e.clientX - rect.left) * (viewState.width / rect.width);
-  mouse.y = (e.clientY - rect.top) * (viewState.height / rect.height);
-});
-
-// --- HTTP File Loader (with cache-busting) ---
-async function readTextFile(relativePath) {
-  const cleanPath = relativePath.replace(/^\.\//, '');
-  const res = await fetch(`${cleanPath}?t=${Date.now()}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`HTTP ${res.status} loading ${cleanPath}`);
-  return await res.text();
-}
-
-async function collectLuaFiles(entryPath, filesMap = new Map()) {
-  if (filesMap.has(entryPath)) return filesMap;
-  const code = await readTextFile(entryPath);
-  filesMap.set(entryPath, code);
-
-  const reqRegex = /require\s*\(?\s*["']([^"']+)["']\s*\)?/g;
-  let match;
-  while ((match = reqRegex.exec(code)) !== null) {
-    const modPath = match[1].replace(/\./g, '/') + '.lua';
-    await collectLuaFiles(modPath, filesMap);
-  }
-  return filesMap;
-}
-
-// --- Boot Game ---
-async function startGame() {
-  app = new PIXI.Application({
-    width: viewState.width,
-    height: viewState.height,
+  // ---------------------------------------------------------------------------
+  // 1. PixiJS Application & Virtual Resolution Setup
+  // ---------------------------------------------------------------------------
+  const app = new PIXI.Application({
+    width: window.innerWidth,
+    height: window.innerHeight,
     backgroundColor: 0x1a1b26,
-    antialias: true
+    antialias: true,
+    autoDensity: true,
+    resolution: window.devicePixelRatio || 1
   });
   document.body.appendChild(app.view);
-  applyCanvasLayout();
 
-  const textures = new Map();
-  const spritePool = [];
-  let spritePoolIdx = 0;
-  const gfxAA = new PIXI.Graphics();
-  const gfxCrisp = new PIXI.Graphics();
+  const gfx = new PIXI.Graphics();
+  const displayLayer = new PIXI.Container();
+  app.stage.addChild(gfx);
+  app.stage.addChild(displayLayer);
 
-  function drawCrispRect(x, y, w, h, color, filled) {
-    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-    gfxCrisp.beginFill(color);
-    if (filled) {
-      gfxCrisp.drawRect(x, y, w, h);
-    } else {
-      gfxCrisp.drawRect(x, y, w, 1);
-      gfxCrisp.drawRect(x, y + h - 1, w, 1);
-      gfxCrisp.drawRect(x, y, 1, h);
-      gfxCrisp.drawRect(x + w - 1, y, 1, h);
-    }
-    gfxCrisp.endFill();
+  let virtualWidth = null;
+  let virtualHeight = null;
+  let scaleMode = 'fit'; // 'fit' | 'fill' | 'stretch' | 'original'
+  let canvasFilter = 'bilinear'; // 'bilinear' | 'nearest'
+
+  function getVirtualWidth() {
+    return virtualWidth !== null ? virtualWidth : window.innerWidth;
   }
 
-  function drawCrispLine(x0, y0, x1, y1, color) {
+  function getVirtualHeight() {
+    return virtualHeight !== null ? virtualHeight : window.innerHeight;
+  }
+
+  function applyLayout() {
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+    const vW = getVirtualWidth();
+    const vH = getVirtualHeight();
+
+    app.renderer.resize(vW, vH);
+
+    const view = app.view;
+    view.style.imageRendering = canvasFilter === 'nearest' ? 'pixelated' : 'auto';
+
+    if (virtualWidth === null || virtualHeight === null) {
+      view.style.width = `${winW}px`;
+      view.style.height = `${winH}px`;
+      return;
+    }
+
+    if (scaleMode === 'stretch') {
+      view.style.width = `${winW}px`;
+      view.style.height = `${winH}px`;
+    } else if (scaleMode === 'original') {
+      view.style.width = `${vW}px`;
+      view.style.height = `${vH}px`;
+    } else if (scaleMode === 'fill') {
+      const scale = Math.max(winW / vW, winH / vH);
+      view.style.width = `${Math.floor(vW * scale)}px`;
+      view.style.height = `${Math.floor(vH * scale)}px`;
+    } else {
+      const scale = Math.min(winW / vW, winH / vH);
+      view.style.width = `${Math.floor(vW * scale)}px`;
+      view.style.height = `${Math.floor(vH * scale)}px`;
+    }
+  }
+
+  window.addEventListener('resize', applyLayout);
+  applyLayout();
+
+  // ---------------------------------------------------------------------------
+  // 2. Input State (Keyboard & Mouse mapped to Virtual Coordinates)
+  // ---------------------------------------------------------------------------
+  const keysDown = new Set();
+  const keyAliases = {
+    left: 'ArrowLeft',
+    right: 'ArrowRight',
+    up: 'ArrowUp',
+    down: 'ArrowDown',
+    space: 'Space',
+    enter: 'Enter',
+    esc: 'Escape',
+    shift: 'ShiftLeft',
+    ctrl: 'ControlLeft',
+    z: 'KeyZ',
+    x: 'KeyX',
+    c: 'KeyC'
+  };
+
+  window.addEventListener('keydown', (e) => {
+    keysDown.add(e.code);
+    keysDown.add(e.key.toLowerCase());
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keysDown.delete(e.code);
+    keysDown.delete(e.key.toLowerCase());
+  });
+
+  let rawMouseX = 0;
+  let rawMouseY = 0;
+
+  window.addEventListener('mousemove', (e) => {
+    rawMouseX = e.clientX;
+    rawMouseY = e.clientY;
+  });
+
+  window.addEventListener('mousedown', (e) => {
+    if (e.button === 0) { keysDown.add('mouse1'); keysDown.add('lmb'); }
+    if (e.button === 1) { keysDown.add('mouse3'); keysDown.add('mmb'); }
+    if (e.button === 2) { keysDown.add('mouse2'); keysDown.add('rmb'); }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) { keysDown.delete('mouse1'); keysDown.delete('lmb'); }
+    if (e.button === 1) { keysDown.delete('mouse3'); keysDown.delete('mmb'); }
+    if (e.button === 2) { keysDown.delete('mouse2'); keysDown.delete('rmb'); }
+  });
+
+  function getMouseX() {
+    const rect = app.view.getBoundingClientRect();
+    if (!rect.width) return 0;
+    return ((rawMouseX - rect.left) / rect.width) * getVirtualWidth();
+  }
+
+  function getMouseY() {
+    const rect = app.view.getBoundingClientRect();
+    if (!rect.height) return 0;
+    return ((rawMouseY - rect.top) / rect.height) * getVirtualHeight();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Asset Caches (Sprites, Fonts, Sounds) & Per-Frame Object Pools
+  // ---------------------------------------------------------------------------
+  const pendingLoads = [];
+  const spriteCache = new Map(); // id -> { texture, filter }
+  const fontCache = new Map();   // id -> { family, aa }
+  const soundCache = new Map();  // id -> AudioBuffer
+
+  const spritePool = [];
+  let spritePoolIndex = 0;
+
+  const textPool = [];
+  let textPoolIndex = 0;
+
+  function acquireSprite(texture) {
+    let sprObj;
+    if (spritePoolIndex < spritePool.length) {
+      sprObj = spritePool[spritePoolIndex];
+      sprObj.texture = texture;
+      sprObj.visible = true;
+    } else {
+      sprObj = new PIXI.Sprite(texture);
+      sprObj.anchor.set(0.5);
+      displayLayer.addChild(sprObj);
+      spritePool.push(sprObj);
+    }
+    spritePoolIndex++;
+    return sprObj;
+  }
+
+  function acquireText(str, style) {
+    let txtObj;
+    if (textPoolIndex < textPool.length) {
+      txtObj = textPool[textPoolIndex];
+      txtObj.text = str;
+      txtObj.style = style;
+      txtObj.visible = true;
+    } else {
+      txtObj = new PIXI.Text(str, style);
+      displayLayer.addChild(txtObj);
+      textPool.push(txtObj);
+    }
+    textPoolIndex++;
+    return txtObj;
+  }
+
+  function resetFrameDisplayObjects() {
+    for (let i = 0; i < spritePool.length; i++) {
+      spritePool[i].visible = false;
+    }
+    spritePoolIndex = 0;
+
+    for (let i = 0; i < textPool.length; i++) {
+      textPool[i].visible = false;
+    }
+    textPoolIndex = 0;
+  }
+
+  // Web Audio API Context (unlocked automatically on first user gesture)
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audioCtx = new AudioCtx();
+
+  function unlockAudio() {
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+
+  // ---------------------------------------------------------------------------
+  // 4. Drawing Helpers (AA & Crisp Pixel Algorithms)
+  // ---------------------------------------------------------------------------
+  function drawPixelRect(x, y, w, h, color) {
+    gfx.beginFill(color);
+    gfx.drawRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    gfx.endFill();
+  }
+
+  function drawBresenhamLine(x0, y0, x1, y1, color, lw = 1) {
     x0 = Math.round(x0); y0 = Math.round(y0);
     x1 = Math.round(x1); y1 = Math.round(y1);
-    const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    const dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy;
-    gfxCrisp.beginFill(color);
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    const half = Math.floor(lw / 2);
+
+    gfx.beginFill(color);
     while (true) {
-      gfxCrisp.drawRect(x0, y0, 1, 1);
+      gfx.drawRect(x0 - half, y0 - half, lw, lw);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; x0 += sx; }
-      if (e2 <= dx) { err += dx; y0 += sy; }
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
     }
-    gfxCrisp.endFill();
+    gfx.endFill();
   }
 
-  function drawCrispCircle(cx, cy, r, color, filled) {
+  function drawMidpointCircle(cx, cy, r, color, filled, lw = 1) {
     cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
-    let x = r, y = 0, err = 1 - r;
-    gfxCrisp.beginFill(color);
-    while (x >= y) {
-      if (filled) {
-        gfxCrisp.drawRect(cx - x, cy + y, x * 2 + 1, 1);
-        gfxCrisp.drawRect(cx - x, cy - y, x * 2 + 1, 1);
-        gfxCrisp.drawRect(cx - y, cy + x, y * 2 + 1, 1);
-        gfxCrisp.drawRect(cx - y, cy - x, y * 2 + 1, 1);
-      } else {
-        gfxCrisp.drawRect(cx + x, cy + y, 1, 1); gfxCrisp.drawRect(cx - x, cy + y, 1, 1);
-        gfxCrisp.drawRect(cx + x, cy - y, 1, 1); gfxCrisp.drawRect(cx - x, cy - y, 1, 1);
-        gfxCrisp.drawRect(cx + y, cy + x, 1, 1); gfxCrisp.drawRect(cx - y, cy + x, 1, 1);
-        gfxCrisp.drawRect(cx + y, cy - x, 1, 1); gfxCrisp.drawRect(cx - y, cy - x, 1, 1);
+    gfx.beginFill(color);
+    if (filled) {
+      for (let dy = -r; dy <= r; dy++) {
+        const dx = Math.floor(Math.sqrt(r * r - dy * dy));
+        gfx.drawRect(cx - dx, cy + dy, dx * 2 + 1, 1);
       }
-      y++;
-      if (err < 0) err += 2 * y + 1;
-      else { x--; err += 2 * (y - x + 1); }
+    } else {
+      let x = r, y = 0, err = 0;
+      const half = Math.floor(lw / 2);
+      while (x >= y) {
+        gfx.drawRect(cx + x - half, cy + y - half, lw, lw);
+        gfx.drawRect(cx + y - half, cy + x - half, lw, lw);
+        gfx.drawRect(cx - y - half, cy + x - half, lw, lw);
+        gfx.drawRect(cx - x - half, cy + y - half, lw, lw);
+        gfx.drawRect(cx - x - half, cy - y - half, lw, lw);
+        gfx.drawRect(cx - y - half, cy - x - half, lw, lw);
+        gfx.drawRect(cx + y - half, cy - x - half, lw, lw);
+        gfx.drawRect(cx + x - half, cy - y - half, lw, lw);
+        y += 1;
+        err += 1 + 2 * y;
+        if (2 * (err - x) + 1 > 0) {
+          x -= 1;
+          err += 1 - 2 * x;
+        }
+      }
     }
-    gfxCrisp.endFill();
+    gfx.endFill();
   }
 
+  // ---------------------------------------------------------------------------
+  // 5. Fetch Lua Files & Preload into Fengari Virtual Filesystem
+  // ---------------------------------------------------------------------------
+  async function readTextFile(url) {
+    const res = await fetch(`${url}?t=${Date.now()}`);
+    if (!res.ok) throw new Error(`Failed to fetch ${url} (${res.status})`);
+    return await res.text();
+  }
+
+  const fetchedModules = new Set();
+  const luaSources = new Map();
+
+  async function collectLuaFiles(entryPath) {
+    if (fetchedModules.has(entryPath)) return;
+    fetchedModules.add(entryPath);
+
+    const code = await readTextFile(entryPath);
+    luaSources.set(entryPath, code);
+
+    const reqRegex = /require\s*\(?\s*["']([^"']+)["']\s*\)?/g;
+    let match;
+    while ((match = reqRegex.exec(code)) !== null) {
+      const modName = match[1].replace(/\./g, '/');
+      const modPath = modName.endsWith('.lua') ? `./${modName}` : `./${modName}.lua`;
+      await collectLuaFiles(modPath);
+    }
+  }
+
+  await collectLuaFiles('./main.lua');
+
+  // ---------------------------------------------------------------------------
+  // 6. Initialize Fengari Lua VM & Register MEOW Engine API
+  // ---------------------------------------------------------------------------
+  const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
 
-  function registerGlobal(name, fn) {
+  function registerLuaFn(name, fn) {
     lua.lua_pushjsfunction(L, fn);
     lua.lua_setglobal(L, to_luastring(name));
   }
 
-  registerGlobal('set_resolution', (L) => {
-    const w = lua.lua_isnil(L, 1) ? null : lua.lua_tonumber(L, 1);
-    const h = lua.lua_isnil(L, 2) ? null : lua.lua_tonumber(L, 2);
-    viewState.customRes = (w !== null && h !== null);
-    if (viewState.customRes) { viewState.width = w; viewState.height = h; }
-    applyCanvasLayout();
+  lua.lua_getglobal(L, to_luastring('package'));
+  lua.lua_getfield(L, -1, to_luastring('preload'));
+  for (const [path, src] of luaSources.entries()) {
+    if (path === './main.lua') continue;
+    const modKey = path.replace(/^\.\//, '').replace(/\.lua$/, '').replace(/\//g, '.');
+    lua.lua_pushjsfunction(L, (LState) => {
+      const status = lauxlib.luaL_loadbuffer(
+        LState,
+        to_luastring(src),
+        src.length,
+        to_luastring(`@${path}`)
+      );
+      if (status !== lua.LUA_OK) {
+        return lua.lua_error(LState);
+      }
+      lua.lua_call(LState, 0, 1);
+      return 1;
+    });
+    lua.lua_setfield(L, -2, to_luastring(modKey));
+  }
+  lua.lua_pop(L, 2);
+
+  // --- Screen & Resolution ---
+  registerLuaFn('set_resolution', (LState) => {
+    if (lua.lua_isnil(LState, 1) || lua.lua_isnil(LState, 2)) {
+      virtualWidth = null;
+      virtualHeight = null;
+    } else {
+      virtualWidth = lua.lua_tonumber(LState, 1);
+      virtualHeight = lua.lua_tonumber(LState, 2);
+    }
+    applyLayout();
     return 0;
   });
 
-  registerGlobal('set_scale_mode', (L) => {
-    viewState.scaleMode = to_jsstring(lua.lua_tostring(L, 1));
-    applyCanvasLayout();
+  registerLuaFn('set_scale_mode', (LState) => {
+    scaleMode = to_jsstring(lua.lua_tostring(LState, 1)) || 'fit';
+    applyLayout();
     return 0;
   });
 
-  registerGlobal('set_canvas_filter', (L) => {
-    viewState.canvasFilter = to_jsstring(lua.lua_tostring(L, 1));
-    applyCanvasLayout();
+  registerLuaFn('set_canvas_filter', (LState) => {
+    canvasFilter = to_jsstring(lua.lua_tostring(LState, 1)) || 'bilinear';
+    applyLayout();
     return 0;
   });
 
-  registerGlobal('width', (L) => { lua.lua_pushnumber(L, viewState.width); return 1; });
-  registerGlobal('height', (L) => { lua.lua_pushnumber(L, viewState.height); return 1; });
+  registerLuaFn('width', (LState) => {
+    lua.lua_pushnumber(LState, getVirtualWidth());
+    return 1;
+  });
 
-  const pendingLoads = [];
-  registerGlobal('load_spr', (L) => {
-    const id = to_jsstring(lua.lua_tostring(L, 1));
-    const path = to_jsstring(lua.lua_tostring(L, 2));
-    const filter = lua.lua_gettop(L) >= 3 ? to_jsstring(lua.lua_tostring(L, 3)) : 'bilinear';
-    const isRemote = path.startsWith('http://') || path.startsWith('https://');
-    const url = isRemote ? path : `${path}?t=${Date.now()}`;
+  registerLuaFn('height', (LState) => {
+    lua.lua_pushnumber(LState, getVirtualHeight());
+    return 1;
+  });
 
-    const p = PIXI.Assets.load(url).then((tex) => {
+  registerLuaFn('cls', (LState) => {
+    const color = lua.lua_gettop(LState) >= 1 && !lua.lua_isnil(LState, 1)
+      ? lua.lua_tointeger(LState, 1)
+      : 0x1a1b26;
+    app.renderer.background.color = color;
+    gfx.clear();
+    resetFrameDisplayObjects();
+    return 0;
+  });
+
+  // --- Vector & Pixel Shapes ---
+  registerLuaFn('circ', (LState) => {
+    const x = lua.lua_tonumber(LState, 1);
+    const y = lua.lua_tonumber(LState, 2);
+    const r = lua.lua_tonumber(LState, 3);
+    const color = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tointeger(LState, 4) : 0xffffff;
+    const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
+    const lw = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 1;
+
+    if (aa) {
+      gfx.lineStyle(lw, color, 1);
+      gfx.drawCircle(x, y, r);
+      gfx.lineStyle(0);
+    } else {
+      drawMidpointCircle(x, y, r, color, false, lw);
+    }
+    return 0;
+  });
+
+  registerLuaFn('circfill', (LState) => {
+    const x = lua.lua_tonumber(LState, 1);
+    const y = lua.lua_tonumber(LState, 2);
+    const r = lua.lua_tonumber(LState, 3);
+    const color = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tointeger(LState, 4) : 0xffffff;
+    const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
+
+    if (aa) {
+      gfx.beginFill(color);
+      gfx.drawCircle(x, y, r);
+      gfx.endFill();
+    } else {
+      drawMidpointCircle(x, y, r, color, true);
+    }
+    return 0;
+  });
+
+  registerLuaFn('rect', (LState) => {
+    const x = lua.lua_tonumber(LState, 1);
+    const y = lua.lua_tonumber(LState, 2);
+    const w = lua.lua_tonumber(LState, 3);
+    const h = lua.lua_tonumber(LState, 4);
+    const color = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tointeger(LState, 5) : 0xffffff;
+    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
+    const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
+
+    if (aa) {
+      gfx.lineStyle(lw, color, 1);
+      gfx.drawRect(x, y, w, h);
+      gfx.lineStyle(0);
+    } else {
+      drawPixelRect(x, y, w, lw, color);
+      drawPixelRect(x, y + h - lw, w, lw, color);
+      drawPixelRect(x, y, lw, h, color);
+      drawPixelRect(x + w - lw, y, lw, h, color);
+    }
+    return 0;
+  });
+
+  registerLuaFn('rectfill', (LState) => {
+    const x = lua.lua_tonumber(LState, 1);
+    const y = lua.lua_tonumber(LState, 2);
+    const w = lua.lua_tonumber(LState, 3);
+    const h = lua.lua_tonumber(LState, 4);
+    const color = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tointeger(LState, 5) : 0xffffff;
+    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
+
+    if (aa) {
+      gfx.beginFill(color);
+      gfx.drawRect(x, y, w, h);
+      gfx.endFill();
+    } else {
+      drawPixelRect(x, y, w, h, color);
+    }
+    return 0;
+  });
+
+  registerLuaFn('line', (LState) => {
+    const x1 = lua.lua_tonumber(LState, 1);
+    const y1 = lua.lua_tonumber(LState, 2);
+    const x2 = lua.lua_tonumber(LState, 3);
+    const y2 = lua.lua_tonumber(LState, 4);
+    const color = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tointeger(LState, 5) : 0xffffff;
+    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
+    const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
+
+    if (aa) {
+      gfx.lineStyle(lw, color, 1);
+      gfx.moveTo(x1, y1);
+      gfx.lineTo(x2, y2);
+      gfx.lineStyle(0);
+    } else {
+      drawBresenhamLine(x1, y1, x2, y2, color, lw);
+    }
+    return 0;
+  });
+
+  // --- Sprites ---
+  registerLuaFn('load_spr', (LState) => {
+    const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const url = to_jsstring(lua.lua_tostring(LState, 2));
+    const filter = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
+      ? to_jsstring(lua.lua_tostring(LState, 3))
+      : 'bilinear';
+
+    const p = PIXI.Assets.load(`${url}?t=${Date.now()}`).then((tex) => {
       tex.baseTexture.scaleMode = filter === 'nearest'
         ? PIXI.SCALE_MODES.NEAREST
         : PIXI.SCALE_MODES.LINEAR;
-      textures.set(id, tex);
+      spriteCache.set(id, { texture: tex, filter });
     });
     pendingLoads.push(p);
     return 0;
   });
 
-  registerGlobal('spr', (L) => {
-    const id = to_jsstring(lua.lua_tostring(L, 1));
-    const x = lua.lua_tonumber(L, 2);
-    const y = lua.lua_tonumber(L, 3);
-    const sx = lua.lua_gettop(L) >= 4 ? lua.lua_tonumber(L, 4) : 1;
-    const sy = lua.lua_gettop(L) >= 5 ? lua.lua_tonumber(L, 5) : 1;
-    const rot = lua.lua_gettop(L) >= 6 ? lua.lua_tonumber(L, 6) : 0;
-    const filter = lua.lua_gettop(L) >= 7 && !lua.lua_isnil(L, 7)
-      ? to_jsstring(lua.lua_tostring(L, 7)) : null;
+  registerLuaFn('spr', (LState) => {
+    const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const x = lua.lua_tonumber(LState, 2);
+    const y = lua.lua_tonumber(LState, 3);
+    const sx = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 1;
+    const sy = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tonumber(LState, 5) : 1;
+    const rot = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 0;
+    const filterOverride = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7)
+      ? to_jsstring(lua.lua_tostring(LState, 7))
+      : null;
 
-    const tex = textures.get(id);
-    if (!tex) return 0;
+    const entry = spriteCache.get(id);
+    if (!entry) return 0;
 
-    if (filter) {
-      const targetMode = filter === 'nearest' ? PIXI.SCALE_MODES.NEAREST : PIXI.SCALE_MODES.LINEAR;
-      if (tex.baseTexture.scaleMode !== targetMode) {
-        tex.baseTexture.scaleMode = targetMode;
-        tex.baseTexture.update();
+    if (filterOverride) {
+      entry.texture.baseTexture.scaleMode = filterOverride === 'nearest'
+        ? PIXI.SCALE_MODES.NEAREST
+        : PIXI.SCALE_MODES.LINEAR;
+    }
+
+    const s = acquireSprite(entry.texture);
+    s.position.set(x, y);
+    s.scale.set(sx, sy);
+    s.rotation = rot;
+    return 0;
+  });
+
+  // --- Custom Fonts & Text Drawing ---
+  function luaL_tolstring_safe(LState, idx) {
+    lauxlib.luaL_tolstring(LState, idx, null);
+    const str = lua.lua_tostring(LState, -1);
+    lua.lua_pop(LState, 1);
+    return str;
+  }
+
+  // load_font(id, url, aa)
+  registerLuaFn('load_font', (LState) => {
+    const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const url = to_jsstring(lua.lua_tostring(LState, 2));
+    const aa = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
+      ? lua.lua_toboolean(LState, 3)
+      : true;
+
+    const familyName = `MeowFont_${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const fontFace = new FontFace(familyName, `url("${url}?t=${Date.now()}")`);
+
+    const p = fontFace.load().then((loadedFace) => {
+      document.fonts.add(loadedFace);
+      fontCache.set(id, { family: familyName, aa });
+    });
+    pendingLoads.push(p);
+    return 0;
+  });
+
+  // scrprint(text, x, y, s, color, font, aa)
+  registerLuaFn('scrprint', (LState) => {
+    const text = lua.lua_isnil(LState, 1) ? '' : to_jsstring(luaL_tolstring_safe(LState, 1));
+    const x = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2) ? lua.lua_tonumber(LState, 2) : 0;
+    const y = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3) ? lua.lua_tonumber(LState, 3) : 0;
+    const size = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 16;
+    const color = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tointeger(LState, 5) : 0xffffff;
+    const fontArg = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6)
+      ? to_jsstring(lua.lua_tostring(LState, 6))
+      : null;
+    const aaHasArg = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7);
+    const aaArg = aaHasArg ? lua.lua_toboolean(LState, 7) : null;
+
+    let fontFamily = 'monospace';
+    let useAA = true;
+
+    if (fontArg) {
+      const cached = fontCache.get(fontArg);
+      if (cached) {
+        fontFamily = cached.family;
+        useAA = cached.aa;
+      } else {
+        fontFamily = fontArg;
       }
     }
 
-    let sprite = spritePool[spritePoolIdx++];
-    if (!sprite) {
-      sprite = new PIXI.Sprite(tex);
-      sprite.anchor.set(0.5);
-      spritePool.push(sprite);
-    } else {
-      sprite.texture = tex;
+    if (aaHasArg) {
+      useAA = aaArg;
     }
 
-    sprite.position.set(x, y);
-    sprite.scale.set(sx, sy);
-    sprite.rotation = rot;
-    app.stage.addChild(sprite);
+    const style = new PIXI.TextStyle({
+      fontFamily,
+      fontSize: size,
+      fill: color
+    });
+
+    const txtObj = acquireText(text, style);
+    txtObj.position.set(useAA ? x : Math.round(x), useAA ? y : Math.round(y));
+
+    if (useAA) {
+      txtObj.resolution = window.devicePixelRatio || 1;
+      txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.LINEAR;
+    } else {
+      txtObj.resolution = 1;
+      txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
+    }
+    txtObj.updateText(true);
+
     return 0;
   });
 
-  registerGlobal('cls', (L) => {
-    const color = lua.lua_gettop(L) >= 1 ? lua.lua_tonumber(L, 1) : 0x1a1b26;
-    app.renderer.background.color = color;
-    app.stage.removeChildren();
-    gfxAA.clear();
-    gfxCrisp.clear();
-    spritePoolIdx = 0;
-    app.stage.addChild(gfxCrisp);
-    app.stage.addChild(gfxAA);
+  // --- Audio Loading & Playback ---
+  // load_snd(id, url)
+  registerLuaFn('load_snd', (LState) => {
+    const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const url = to_jsstring(lua.lua_tostring(LState, 2));
+
+    const p = fetch(`${url}?t=${Date.now()}`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch sound ${url} (${res.status})`);
+        return res.arrayBuffer();
+      })
+      .then((arrayBuf) => audioCtx.decodeAudioData(arrayBuf))
+      .then((audioBuf) => {
+        soundCache.set(id, audioBuf);
+      });
+
+    pendingLoads.push(p);
     return 0;
   });
 
-  registerGlobal('rect', (L) => {
-    const x = lua.lua_tonumber(L, 1), y = lua.lua_tonumber(L, 2);
-    const w = lua.lua_tonumber(L, 3), h = lua.lua_tonumber(L, 4);
-    const color = lua.lua_gettop(L) >= 5 ? lua.lua_tonumber(L, 5) : 0xffffff;
-    const aa = lua.lua_gettop(L) >= 6 ? lua.lua_toboolean(L, 6) : true;
-    const lw = lua.lua_gettop(L) >= 7 ? lua.lua_tonumber(L, 7) : 1;
-    if (aa) { gfxAA.lineStyle(lw, color); gfxAA.drawRect(x, y, w, h); }
-    else drawCrispRect(x, y, w, h, color, false);
+  // snd(id, vol, panning)
+  registerLuaFn('snd', (LState) => {
+    const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const vol = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2)
+      ? Math.max(0, lua.lua_tonumber(LState, 2))
+      : 1.0;
+    const panning = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
+      ? Math.max(-1, Math.min(1, lua.lua_tonumber(LState, 3)))
+      : 0.0;
+
+    const buffer = soundCache.get(id);
+    if (!buffer) return 0;
+
+    unlockAudio();
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+
+    const gainNode = audioCtx.createGain();
+    gainNode.gain.value = vol;
+
+    if (typeof audioCtx.createStereoPanner === 'function') {
+      const pannerNode = audioCtx.createStereoPanner();
+      pannerNode.pan.value = panning;
+      source.connect(gainNode);
+      gainNode.connect(pannerNode);
+      pannerNode.connect(audioCtx.destination);
+    } else {
+      source.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+    }
+
+    source.start(0);
     return 0;
   });
 
-  registerGlobal('rectfill', (L) => {
-    const x = lua.lua_tonumber(L, 1), y = lua.lua_tonumber(L, 2);
-    const w = lua.lua_tonumber(L, 3), h = lua.lua_tonumber(L, 4);
-    const color = lua.lua_gettop(L) >= 5 ? lua.lua_tonumber(L, 5) : 0xffffff;
-    const aa = lua.lua_gettop(L) >= 6 ? lua.lua_toboolean(L, 6) : true;
-    if (aa) { gfxAA.lineStyle(0); gfxAA.beginFill(color); gfxAA.drawRect(x, y, w, h); gfxAA.endFill(); }
-    else drawCrispRect(x, y, w, h, color, true);
-    return 0;
-  });
-
-  registerGlobal('circ', (L) => {
-    const x = lua.lua_tonumber(L, 1), y = lua.lua_tonumber(L, 2), r = lua.lua_tonumber(L, 3);
-    const color = lua.lua_gettop(L) >= 4 ? lua.lua_tonumber(L, 4) : 0xffffff;
-    const aa = lua.lua_gettop(L) >= 5 ? lua.lua_toboolean(L, 5) : true;
-    const lw = lua.lua_gettop(L) >= 6 ? lua.lua_tonumber(L, 6) : 1;
-    if (aa) { gfxAA.lineStyle(lw, color); gfxAA.drawCircle(x, y, r); }
-    else drawCrispCircle(x, y, r, color, false);
-    return 0;
-  });
-
-  registerGlobal('circfill', (L) => {
-    const x = lua.lua_tonumber(L, 1), y = lua.lua_tonumber(L, 2), r = lua.lua_tonumber(L, 3);
-    const color = lua.lua_gettop(L) >= 4 ? lua.lua_tonumber(L, 4) : 0xffffff;
-    const aa = lua.lua_gettop(L) >= 5 ? lua.lua_toboolean(L, 5) : true;
-    if (aa) { gfxAA.lineStyle(0); gfxAA.beginFill(color); gfxAA.drawCircle(x, y, r); gfxAA.endFill(); }
-    else drawCrispCircle(x, y, r, color, true);
-    return 0;
-  });
-
-  registerGlobal('line', (L) => {
-    const x1 = lua.lua_tonumber(L, 1), y1 = lua.lua_tonumber(L, 2);
-    const x2 = lua.lua_tonumber(L, 3), y2 = lua.lua_tonumber(L, 4);
-    const color = lua.lua_gettop(L) >= 5 ? lua.lua_tonumber(L, 5) : 0xffffff;
-    const aa = lua.lua_gettop(L) >= 6 ? lua.lua_toboolean(L, 6) : true;
-    const lw = lua.lua_gettop(L) >= 7 ? lua.lua_tonumber(L, 7) : 1;
-    if (aa) { gfxAA.lineStyle(lw, color); gfxAA.moveTo(x1, y1); gfxAA.lineTo(x2, y2); }
-    else drawCrispLine(x1, y1, x2, y2, color);
-    return 0;
-  });
-
-  registerGlobal('btn', (L) => {
-    const raw = to_jsstring(lua.lua_tostring(L, 1)).toLowerCase();
-    const mapped = keyAliases[raw] || raw;
-    lua.lua_pushboolean(L, activeInputs.has(mapped) || activeInputs.has(raw));
+  // --- Input ---
+  registerLuaFn('btn', (LState) => {
+    const rawKey = to_jsstring(lua.lua_tostring(LState, 1));
+    const mapped = keyAliases[rawKey.toLowerCase()] || rawKey;
+    const isPressed = keysDown.has(mapped) || keysDown.has(rawKey.toLowerCase());
+    lua.lua_pushboolean(LState, isPressed);
     return 1;
   });
 
-  registerGlobal('mouse_x', (L) => { lua.lua_pushnumber(L, mouse.x); return 1; });
-  registerGlobal('mouse_y', (L) => { lua.lua_pushnumber(L, mouse.y); return 1; });
+  registerLuaFn('mouse_x', (LState) => {
+    lua.lua_pushnumber(LState, getMouseX());
+    return 1;
+  });
 
-  const luaFiles = await collectLuaFiles('main.lua');
+  registerLuaFn('mouse_y', (LState) => {
+    lua.lua_pushnumber(LState, getMouseY());
+    return 1;
+  });
 
-  for (const [path, code] of luaFiles.entries()) {
-    if (path === 'main.lua') continue;
-    const modName = path.replace(/\.lua$/, '').replace(/\//g, '.');
-    lauxlib.luaL_loadbuffer(L, to_luastring(code), code.length, to_luastring('@' + path));
-    lua.lua_getglobal(L, to_luastring('package'));
-    lua.lua_getfield(L, -1, to_luastring('preload'));
-    lua.lua_pushvalue(L, -3);
-    lua.lua_setfield(L, -2, to_luastring(modName));
-    lua.lua_pop(L, 3);
-  }
-
-  const mainCode = luaFiles.get('main.lua');
-  if (lauxlib.luaL_dostring(L, to_luastring(mainCode)) !== lua.LUA_OK) {
-    showError('Lua Syntax/Load Error:\n' + to_jsstring(lua.lua_tostring(L, -1)));
-    return;
-  }
-
-  function callLuaHook(name, arg) {
-    lua.lua_getglobal(L, to_luastring(name));
+  // ---------------------------------------------------------------------------
+  // 7. Execute main.lua & Start Game Loop
+  // ---------------------------------------------------------------------------
+  function callLuaHook(hookName, argNum = null) {
+    lua.lua_getglobal(L, to_luastring(hookName));
     if (lua.lua_isfunction(L, -1)) {
-      let nargs = 0;
-      if (arg !== undefined) { lua.lua_pushnumber(L, arg); nargs = 1; }
-      if (lua.lua_pcall(L, nargs, 0, 0) !== lua.LUA_OK) {
-        showError(`Lua ${name}() Error:\n` + to_jsstring(lua.lua_tostring(L, -1)));
-        app.ticker.stop();
+      let argCount = 0;
+      if (argNum !== null) {
+        lua.lua_pushnumber(L, argNum);
+        argCount = 1;
+      }
+      if (lua.lua_pcall(L, argCount, 0, 0) !== lua.LUA_OK) {
+        const err = to_jsstring(lua.lua_tostring(L, -1));
+        lua.lua_pop(L, 1);
+        throw new Error(`Lua Error in ${hookName}(): ${err}`);
       }
     } else {
       lua.lua_pop(L, 1);
     }
   }
 
-  callLuaHook('_init');
-  await Promise.all(pendingLoads);
+  async function startGame() {
+    try {
+      const mainSrc = luaSources.get('./main.lua');
+      const loadStatus = lauxlib.luaL_loadbuffer(
+        L,
+        to_luastring(mainSrc),
+        mainSrc.length,
+        to_luastring('@main.lua')
+      );
+      if (loadStatus !== lua.LUA_OK) {
+        throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
+      }
+      if (lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {
+        throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
+      }
 
-  app.ticker.add((delta) => {
-    callLuaHook('_update', delta);
-    callLuaHook('_draw');
-  });
-}
+      callLuaHook('_init');
+      await Promise.all(pendingLoads);
 
-startGame().catch((err) => showError(err?.stack || String(err)));
+      app.ticker.add((delta) => {
+        try {
+          callLuaHook('_update', delta);
+          callLuaHook('_draw');
+        } catch (loopErr) {
+          app.ticker.stop();
+          showError(loopErr);
+        }
+      });
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  await startGame();
+})();

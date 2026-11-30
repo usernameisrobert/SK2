@@ -80,6 +80,8 @@ function _update()
     end
     for i = 1, #b do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
+        b[i].x = b[i].x + (0-(math.cos(b[i].d)*6))
+        b[i].y = b[i].y + (0-(math.sin(b[i].d)*6))
     end
     for i = 1, #e do
         mx = 0

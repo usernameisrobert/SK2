@@ -17,6 +17,8 @@ function _init()
     
     b = {}
 
+    etx = {}
+
     config = {
         friction = 0.8,
         speed = 0.3,
@@ -86,6 +88,7 @@ function _update()
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
         table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[i].d,d=0})
+        table.insert(etx, {x=s[i].x-p.cx,y=(s[i].y-p.cy)-60,s=16,c=0xffffff,t=3})
     end
     for i = #b, 1, -1 do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
@@ -115,6 +118,18 @@ function _update()
             end
         end
         spr(e[mx].s,e[mx].x,e[mx].y,5,5,e[mx].d)
+        table.remove(e,mx)
+    end
+    for i = 1, #etx do
+        mx = 0
+        mxv = math.huge
+        for i = 1, #etx do
+            if e[i].y < mxv then
+                mxv = e[i].y
+                mx = i
+            end
+        end
+        scrprint(etx[mx].t,etx[mx].x,etx[mx].y,etx[mx].s,etx[mx].c,"main")
         table.remove(e,mx)
     end
     if math.random(80)==1 then

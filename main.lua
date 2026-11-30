@@ -179,6 +179,9 @@ function _update(dt)
         d=math.random()*(math.pi*2)
         table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)
+    for i = 1, 50 do
+        table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=3})
+    end
     for i = 1, #s do
         slimedir = math.atan(s[i].y-p.y, s[i].x-p.x)
         s[i].x = s[i].x - math.cos(slimedir) * dt

@@ -67,7 +67,7 @@ function _update()
     table.insert(e, {x=s[1].x-p.cx,y=s[1].y-p.cy,s="G" .. s[1].d})
     for i = 1, #e do
         mx = 0
-        mxv = -1000
+        mxv = math.huge
         for i = 1, #e do
             if e[i].y < mxv then
                 mxv = e[i].y

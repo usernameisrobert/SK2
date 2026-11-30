@@ -75,7 +75,7 @@ function _update()
             x=(p.x)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             y=((p.y)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()),
-            t=60
+            t=300
             })
         end
         lastlmb = true

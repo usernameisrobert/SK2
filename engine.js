@@ -198,11 +198,11 @@
     let txtObj;
     if (textPoolIndex < textPool.length) {
       txtObj = textPool[textPoolIndex];
-      txtObj.text = str;
-      txtObj.style = style;
+      if (str !== null) txtObj.text = str;
+      if (style !== null) txtObj.style = style;
       txtObj.visible = true;
     } else {
-      txtObj = new PIXI.Text(str, style);
+      txtObj = new PIXI.Text(str || '', style || undefined);
       displayLayer.addChild(txtObj);
       textPool.push(txtObj);
     }
@@ -600,23 +600,18 @@
       useAA = aaArg;
     }
 
-    const style = new PIXI.TextStyle({
+    const txtObj = acquireText(null, null);
+    txtObj.resolution = useAA ? (window.devicePixelRatio || 1) : 1;
+    txtObj.style = new PIXI.TextStyle({
       fontFamily,
       fontSize: size,
       fill: color
     });
-
-    const txtObj = acquireText(text, style);
+    txtObj.text = text;
+    txtObj.texture.baseTexture.scaleMode = useAA
+      ? PIXI.SCALE_MODES.LINEAR
+      : PIXI.SCALE_MODES.NEAREST;
     txtObj.position.set(useAA ? x : Math.round(x), useAA ? y : Math.round(y));
-
-    if (useAA) {
-      txtObj.resolution = window.devicePixelRatio || 1;
-      txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.LINEAR;
-    } else {
-      txtObj.resolution = 1;
-      txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
-    }
-    txtObj.updateText(true);
 
     return 0;
   });

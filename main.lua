@@ -81,6 +81,6 @@ function _update()
     end
     if math.random(20)==1 then
         d=math.random()*(math.pi*2)
-        table.insert(s, {x=math.sin(d)*300, y=math.cos(d)*300, d="D"})
+        table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D"})
     end
 end

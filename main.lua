@@ -105,8 +105,8 @@ function _update()
             d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()),
             t=300
             })
-            p.vx=(p.x)-(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
-            p.vy=((p.y))-(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
+            p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
+            p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
             snd("SH")
         end
         lastlmb = true

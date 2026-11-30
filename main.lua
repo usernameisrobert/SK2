@@ -13,6 +13,8 @@ function _init()
 
     e = {}
     
+    b = {}
+
     config = {
         friction = 0.8,
         speed = 0.3,
@@ -29,6 +31,7 @@ function _init()
     load_spr("RR","./RockR.png","nearest")
     load_spr("RM","./RockM.png","nearest")
     load_spr("G","./pistol.png","nearest")
+    load_spr("B","./bullet.png","nearest")
 end
 
 function lerp(a, b, t)
@@ -64,9 +67,19 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d})
+    if btn("lmb") then
+        table.insert(b, {
+        x=(p.x-p.cx)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
+        y=((p.y-p.cy)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
+        d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x())
+        })
+    end
+    table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
-        table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[1].d})
+        table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[1].d,d=0})
+    end
+    for i = 1, #b do
+        table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
     end
     for i = 1, #e do
         mx = 0
@@ -88,5 +101,10 @@ function _update()
         s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
         s[i].y = s[i].y - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
     end
-    spr("G",(p.x-p.cx)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), ((p.y-p.cy)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), 4, 4, math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))
+    spr("G",
+    (p.x-p.cx)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), 
+    ((p.y-p.cy)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), 
+    4, 
+    4, 
+    math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))
 end

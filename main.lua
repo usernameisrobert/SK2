@@ -43,6 +43,7 @@ end
 
 function _update()
     cls()
+    scrprint("deadguy", 16, 16, 16, 0xffffff, "main")
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)
     p.cy = lerp(p.cy, p.y - (height()/2), 0.25)
     p.d="M"
@@ -95,7 +96,6 @@ function _update()
         for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
-                scrprint("deadguy", s[j].x, s[j].y, 16, 0xffffff, "main")
                 table.remove(s,j)
             end
         end

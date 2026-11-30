@@ -88,7 +88,7 @@ function _update()
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
         table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[i].d,d=0})
-        table.insert(etx, {x=s[i].x-p.cx,y=(s[i].y-p.cy)-60,s=16,c=0xffffff,t=3})
+        table.insert(etx, {x=s[i].x-p.cx,y=(s[i].y-p.cy)-60,s=16,c=0xffffff,t=s[i].h})
     end
     for i = #b, 1, -1 do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})

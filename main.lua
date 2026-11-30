@@ -43,7 +43,6 @@ end
 
 function _update()
     cls()
-    scrprint("deadguy", 16, 16, 32, 0xffffff88, "main")
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)
     p.cy = lerp(p.cy, p.y - (height()/2), 0.25)
     p.d="M"
@@ -96,7 +95,10 @@ function _update()
         for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
-                table.remove(s,j)
+                s[j].h = s[j].h - 1
+                if s[j].j == 0 then
+                    table.remove(s,j)
+                end
             end
         end
         if b[i].t == 0 then
@@ -117,7 +119,7 @@ function _update()
     end
     if math.random(80)==1 then
         d=math.random()*(math.pi*2)
-        table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D"})
+        table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D", h=3})
     end
     for i = 1, #s do
         s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))

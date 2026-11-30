@@ -32,6 +32,74 @@
     }
   }
 
+  window.addEventListener('error', (e) => showError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => showError(e.reason));
+
+  // ---------------------------------------------------------------------------
+  // 1. PixiJS Application & Virtual Resolution Setup
+  // ---------------------------------------------------------------------------
+  const app = new PIXI.Application({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    backgroundColor: 0x1a1b26,
+    antialias: true,
+    autoDensity: true,
+    resolution: window.devicePixelRatio || 1
+  });
+  document.body.appendChild(app.view);
+
+  const gfx = new PIXI.Graphics();
+  const displayLayer = new PIXI.Container();
+  app.stage.addChild(gfx);
+  app.stage.addChild(displayLayer);
+
+  let virtualWidth = null;
+  let virtualHeight = null;
+  let scaleMode = 'fit'; // 'fit' | 'fill' | 'stretch' | 'original'
+  let canvasFilter = 'bilinear'; // 'bilinear' | 'nearest'
+
+  function getVirtualWidth() {
+    return virtualWidth !== null ? virtualWidth : window.innerWidth;
+  }
+
+  function getVirtualHeight() {
+    return virtualHeight !== null ? virtualHeight : window.innerHeight;
+  }
+
+  function applyLayout() {
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+    const vW = getVirtualWidth();
+    const vH = getVirtualHeight();
+
+    app.renderer.resize(vW, vH);
+
+    const view = app.view;
+    view.style.imageRendering = canvasFilter === 'nearest' ? 'pixelated' : 'auto';
+
+    if (virtualWidth === null || virtualHeight === null) {
+      view.style.width = `${winW}px`;
+      view.style.height = `${winH}px`;
+      return;
+    }
+
+    if (scaleMode === 'stretch') {
+      view.style.width = `${winW}px`;
+      view.style.height = `${winH}px`;
+    } else if (scaleMode === 'original') {
+      view.style.width = `${vW}px`;
+      view.style.height = `${vH}px`;
+    } else if (scaleMode === 'fill') {
+      const scale = Math.max(winW / vW, winH / vH);
+      view.style.width = `${Math.floor(vW * scale)}px`;
+      view.style.height = `${Math.floor(vH * scale)}px`;
+    } else {
+      const scale = Math.min(winW / vW, winH / vH);
+      view.style.width = `${Math.floor(vW * scale)}px`;
+      view.style.height = `${Math.floor(vH * scale)}px`;
+    }
+  }
+
   window.addEventListener('resize', applyLayout);
   applyLayout();
 
@@ -104,11 +172,9 @@
   const fontCache = new Map();   // id -> { family, aa }
   const soundCache = new Map();  // id -> AudioBuffer
 
-  // Sprite pool reused every frame
   const spritePool = [];
   let spritePoolIndex = 0;
 
-  // Text pool reused every frame
   const textPool = [];
   let textPoolIndex = 0;
 
@@ -248,7 +314,6 @@
     const code = await readTextFile(entryPath);
     luaSources.set(entryPath, code);
 
-    // Scan for require("...") or require('...')
     const reqRegex = /require\s*\(?\s*["']([^"']+)["']\s*\)?/g;
     let match;
     while ((match = reqRegex.exec(code)) !== null) {
@@ -272,7 +337,6 @@
     lua.lua_setglobal(L, to_luastring(name));
   }
 
-  // Custom module loader so require("player") works seamlessly in browser
   lua.lua_getglobal(L, to_luastring('package'));
   lua.lua_getfield(L, -1, to_luastring('preload'));
   for (const [path, src] of luaSources.entries()) {
@@ -482,7 +546,13 @@
   });
 
   // --- Custom Fonts & Text Drawing ---
-  // load_font(id, url, aa)
+  function luaL_tolstring_safe(LState, idx) {
+    lauxlib.luaL_tolstring(LState, idx, null);
+    const str = lua.lua_tostring(LState, -1);
+    lua.lua_pop(LState, 1);
+    return str;
+  }
+
   registerLuaFn('load_font', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const url = to_jsstring(lua.lua_tostring(LState, 2));
@@ -501,11 +571,6 @@
     return 0;
   });
 
-  // scrprint(text, x, y, s, color, font, aa)
-  // s = font size in px (default 16)
-  // color = hex color e.g. 0xffffff (default 0xffffff)
-  // font = loaded font id or system font family string (default 'monospace')
-  // aa = boolean override for smooth vs crisp pixel rendering (defaults to font's aa setting or true)
   registerLuaFn('scrprint', (LState) => {
     const text = lua.lua_isnil(LState, 1) ? '' : to_jsstring(luaL_tolstring_safe(LState, 1));
     const x = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2) ? lua.lua_tonumber(LState, 2) : 0;
@@ -527,7 +592,6 @@
         fontFamily = cached.family;
         useAA = cached.aa;
       } else {
-        // Fallback to any CSS/system font name passed directly
         fontFamily = fontArg;
       }
     }
@@ -549,7 +613,6 @@
       txtObj.resolution = window.devicePixelRatio || 1;
       txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.LINEAR;
     } else {
-      // Force 1x texture resolution + NEAREST scaling for razor-sharp pixel fonts
       txtObj.resolution = 1;
       txtObj.texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
     }
@@ -558,15 +621,7 @@
     return 0;
   });
 
-  function luaL_tolstring_safe(LState, idx) {
-    lauxlib.luaL_tolstring(LState, idx, null);
-    const str = lua.lua_tostring(LState, -1);
-    lua.lua_pop(LState, 1);
-    return str;
-  }
-
   // --- Audio Loading & Playback ---
-  // load_snd(id, url)
   registerLuaFn('load_snd', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const url = to_jsstring(lua.lua_tostring(LState, 2));
@@ -585,9 +640,6 @@
     return 0;
   });
 
-  // snd(id, vol, panning)
-  // vol: 0.0 to 1.0+ (default 1.0)
-  // panning: -1.0 (full left) to 1.0 (full right), 0.0 = center (default 0.0)
   registerLuaFn('snd', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const vol = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2)

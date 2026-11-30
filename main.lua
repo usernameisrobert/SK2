@@ -1,7 +1,7 @@
 function _init()
     load_font("main","./Tiny5-Regular.ttf",false)
 
-    cls(#008800)
+    cls(0x008800)
 
     scrprint("LOADING!!", 90, 90, 90, 0xffffff, "main")
 

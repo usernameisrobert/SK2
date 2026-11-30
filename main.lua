@@ -11,7 +11,7 @@ function _init()
 
     lastlmb = false
 
-    s = {x=100,y=100,d="D"}
+    s = {}
 
     e = {}
     

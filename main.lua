@@ -64,6 +64,7 @@ function _update()
                     g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="S"}
                 else
                     g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="G"}
+                end
             end
             spr("T" .. g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].t,((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].d)
         end

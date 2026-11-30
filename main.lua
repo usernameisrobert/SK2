@@ -88,5 +88,5 @@ function _update()
         s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
         s[i].y = s[i].y - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
     end
-    spr("G",math.cos(math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))*20, math.sin((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x())*20)
+    spr("G",(p.x-p.cx)+math.cos(math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))*20, (p.y-p.cy)+math.sin((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x())*20, 4, 4)
 end

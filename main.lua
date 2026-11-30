@@ -16,7 +16,7 @@ function _init()
         cool=0
     }
 
-    mustimer = 0
+    mustimer = -1
 
     lastlmb = false
 
@@ -105,6 +105,9 @@ function _update()
         p.vx = p.vx + config.speed
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
+    end
+    if btn("KeyZ") then
+        mustimer = 5
     end
     if btn("lmb") then
         if (not lastlmb) and (not (p.cool > 0)) then

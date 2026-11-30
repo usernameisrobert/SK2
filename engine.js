@@ -50,6 +50,7 @@
 
   const gfx = new PIXI.Graphics();
   const displayLayer = new PIXI.Container();
+  displayLayer.sortableChildren = true;
   app.stage.addChild(gfx);
   app.stage.addChild(displayLayer);
 
@@ -172,6 +173,8 @@
   const fontCache = new Map();   // id -> { family, aa }
   const soundCache = new Map();  // id -> AudioBuffer
 
+  let drawOrderCounter = 0;
+
   // Sprite pool (center-anchored)
   const spritePool = [];
   let spritePoolIndex = 0;
@@ -188,6 +191,7 @@
       displayLayer.addChild(sprObj);
       spritePool.push(sprObj);
     }
+    sprObj.zIndex = drawOrderCounter++;
     spritePoolIndex++;
     return sprObj;
   }
@@ -212,6 +216,7 @@
       displayLayer.addChild(sprObj);
       textSpritePool.push(sprObj);
     }
+    sprObj.zIndex = drawOrderCounter++;
     textSpritePoolIndex++;
     return sprObj;
   }
@@ -220,7 +225,6 @@
     const cacheKey = `${fontFamily}|${fontSize}|${cssColor}|${useAA ? 1 : 0}|${text}`;
     const existing = textTextureCache.get(cacheKey);
     if (existing) {
-      // Refresh LRU order
       textTextureCache.delete(cacheKey);
       textTextureCache.set(cacheKey, existing);
       return existing;
@@ -273,6 +277,8 @@
   }
 
   function resetFrameDisplayObjects() {
+    drawOrderCounter = 0;
+
     for (let i = 0; i < spritePool.length; i++) {
       spritePool[i].visible = false;
     }

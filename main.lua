@@ -79,8 +79,8 @@ function _update()
         spr(e[mx].s,e[mx].x,e[mx].y,5,5)
         table.remove(e,mx)
     end
-    if math.floor(math.random(20))==1 then
-        d=math.random(math.pi*2)
+    if math.random(20)==1 then
+        d=math.random()*(math.pi*2)
         table.insert(s, {x=math.sin(d)*300, y=math.cos(d)*300, d="D"})
     end
 end

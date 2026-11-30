@@ -45,6 +45,7 @@ function _init()
     load_spr("G","./pistol.png","nearest")
     load_spr("B","./bullet.png","nearest")
     load_spr("TG","./grass.png","nearest")
+    load_spr("TS","./yellowsquare.png","nearest")
 end
 
 function lerp(a, b, t)
@@ -59,9 +60,12 @@ function _update()
                 g[((i))+(math.floor(p.cx/80))] = {}
             end
             if not g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] then
-                g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2)}
+                if ((i))+(math.floor(p.cx/80)) > 3 then
+                    g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="S"}
+                else
+                    g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="G"}
             end
-            spr("TG",((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].d)
+            spr("T" .. g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].g,((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))].d)
         end
     end
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)

@@ -172,11 +172,9 @@
   const fontCache = new Map();   // id -> { family, aa }
   const soundCache = new Map();  // id -> AudioBuffer
 
+  // Sprite pool (center-anchored)
   const spritePool = [];
   let spritePoolIndex = 0;
-
-  const textPool = [];
-  let textPoolIndex = 0;
 
   function acquireSprite(texture) {
     let sprObj;
@@ -194,20 +192,84 @@
     return sprObj;
   }
 
-  function acquireText(str, style) {
-    let txtObj;
-    if (textPoolIndex < textPool.length) {
-      txtObj = textPool[textPoolIndex];
-      if (str !== null) txtObj.text = str;
-      if (style !== null) txtObj.style = style;
-      txtObj.visible = true;
+  // Text sprite pool (top-left anchored) + 2D Canvas glyph texture cache
+  const textSpritePool = [];
+  let textSpritePoolIndex = 0;
+  const textTextureCache = new Map(); // cacheKey -> { texture, pad }
+  const MAX_TEXT_CACHE = 512;
+  const measureCanvas = document.createElement('canvas');
+  const measureCtx = measureCanvas.getContext('2d');
+
+  function acquireTextSprite(texture) {
+    let sprObj;
+    if (textSpritePoolIndex < textSpritePool.length) {
+      sprObj = textSpritePool[textSpritePoolIndex];
+      sprObj.texture = texture;
+      sprObj.visible = true;
     } else {
-      txtObj = new PIXI.Text(str || '', style || undefined);
-      displayLayer.addChild(txtObj);
-      textPool.push(txtObj);
+      sprObj = new PIXI.Sprite(texture);
+      sprObj.anchor.set(0, 0);
+      displayLayer.addChild(sprObj);
+      textSpritePool.push(sprObj);
     }
-    textPoolIndex++;
-    return txtObj;
+    textSpritePoolIndex++;
+    return sprObj;
+  }
+
+  function getRenderedTextEntry(text, fontFamily, fontSize, cssColor, useAA) {
+    const cacheKey = `${fontFamily}|${fontSize}|${cssColor}|${useAA ? 1 : 0}|${text}`;
+    const existing = textTextureCache.get(cacheKey);
+    if (existing) {
+      // Refresh LRU order
+      textTextureCache.delete(cacheKey);
+      textTextureCache.set(cacheKey, existing);
+      return existing;
+    }
+
+    const fontSpec = `${fontSize}px ${fontFamily}`;
+    measureCtx.font = fontSpec;
+    const metrics = measureCtx.measureText(text);
+
+    const ascent = Math.ceil(metrics.actualBoundingBoxAscent || fontSize * 0.8);
+    const descent = Math.ceil(metrics.actualBoundingBoxDescent || fontSize * 0.25);
+    const pad = Math.ceil(fontSize * 0.25) + 2;
+    const logicalW = Math.max(1, Math.ceil(metrics.width) + pad * 2);
+    const logicalH = Math.max(1, ascent + descent + pad * 2);
+
+    const dpr = useAA ? (window.devicePixelRatio || 1) : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(logicalW * dpr));
+    canvas.height = Math.max(1, Math.ceil(logicalH * dpr));
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.imageSmoothingEnabled = useAA;
+    ctx.font = fontSpec;
+    ctx.fillStyle = cssColor;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, pad, pad + ascent);
+    ctx.restore();
+
+    const baseTex = new PIXI.BaseTexture(canvas, {
+      resolution: dpr,
+      scaleMode: useAA ? PIXI.SCALE_MODES.LINEAR : PIXI.SCALE_MODES.NEAREST
+    });
+    const texture = new PIXI.Texture(baseTex);
+    const entry = { texture, pad };
+
+    if (textTextureCache.size >= MAX_TEXT_CACHE) {
+      const oldestKey = textTextureCache.keys().next().value;
+      const oldest = textTextureCache.get(oldestKey);
+      if (oldest) {
+        oldest.texture.destroy(true);
+      }
+      textTextureCache.delete(oldestKey);
+    }
+
+    textTextureCache.set(cacheKey, entry);
+    return entry;
   }
 
   function resetFrameDisplayObjects() {
@@ -216,10 +278,10 @@
     }
     spritePoolIndex = 0;
 
-    for (let i = 0; i < textPool.length; i++) {
-      textPool[i].visible = false;
+    for (let i = 0; i < textSpritePool.length; i++) {
+      textSpritePool[i].visible = false;
     }
-    textPoolIndex = 0;
+    textSpritePoolIndex = 0;
   }
 
   // Web Audio API Context (unlocked automatically on first user gesture)
@@ -553,6 +615,7 @@
     return str;
   }
 
+  // load_font(id, url, aa)
   registerLuaFn('load_font', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const url = to_jsstring(lua.lua_tostring(LState, 2));
@@ -563,20 +626,38 @@
     const familyName = `MeowFont_${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     const fontFace = new FontFace(familyName, `url("${url}?t=${Date.now()}")`);
 
-    const p = fontFace.load().then((loadedFace) => {
+    const p = fontFace.load().then(async (loadedFace) => {
       document.fonts.add(loadedFace);
-      fontCache.set(id, { family: familyName, aa });
+      await document.fonts.ready;
+      fontCache.set(id, { family: `"${familyName}"`, aa });
     });
     pendingLoads.push(p);
     return 0;
   });
 
+  // scrprint(text, x, y, s, color, font, aa)
   registerLuaFn('scrprint', (LState) => {
     const text = lua.lua_isnil(LState, 1) ? '' : to_jsstring(luaL_tolstring_safe(LState, 1));
+    if (!text) return 0;
+
     const x = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2) ? lua.lua_tonumber(LState, 2) : 0;
     const y = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3) ? lua.lua_tonumber(LState, 3) : 0;
-    const size = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 16;
-    const color = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tointeger(LState, 5) : 0xffffff;
+    const rawSize = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 16;
+    const size = Math.max(1, Number(rawSize) || 16);
+
+    let cssColor = '#ffffff';
+    if (lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5)) {
+      if (lua.lua_isnumber(LState, 5)) {
+        const hex = lua.lua_tointeger(LState, 5) & 0xffffff;
+        cssColor = `#${hex.toString(16).padStart(6, '0')}`;
+      } else {
+        const rawCol = to_jsstring(lua.lua_tostring(LState, 5)).trim();
+        cssColor = rawCol.startsWith('0x') || rawCol.startsWith('0X')
+          ? `#${rawCol.slice(2)}`
+          : rawCol;
+      }
+    }
+
     const fontArg = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6)
       ? to_jsstring(lua.lua_tostring(LState, 6))
       : null;
@@ -600,23 +681,17 @@
       useAA = aaArg;
     }
 
-    const txtObj = acquireText(null, null);
-    txtObj.resolution = useAA ? (window.devicePixelRatio || 1) : 1;
-    txtObj.style = new PIXI.TextStyle({
-      fontFamily,
-      fontSize: size,
-      fill: color
-    });
-    txtObj.text = text;
-    txtObj.texture.baseTexture.scaleMode = useAA
-      ? PIXI.SCALE_MODES.LINEAR
-      : PIXI.SCALE_MODES.NEAREST;
-    txtObj.position.set(useAA ? x : Math.round(x), useAA ? y : Math.round(y));
+    const entry = getRenderedTextEntry(text, fontFamily, size, cssColor, useAA);
+    const sprObj = acquireTextSprite(entry.texture);
+    const drawX = useAA ? x : Math.round(x);
+    const drawY = useAA ? y : Math.round(y);
+    sprObj.position.set(drawX - entry.pad, drawY - entry.pad);
 
     return 0;
   });
 
   // --- Audio Loading & Playback ---
+  // load_snd(id, url)
   registerLuaFn('load_snd', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const url = to_jsstring(lua.lua_tostring(LState, 2));
@@ -635,6 +710,7 @@
     return 0;
   });
 
+  // snd(id, vol, panning)
   registerLuaFn('snd', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const vol = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2)

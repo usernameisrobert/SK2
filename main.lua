@@ -99,7 +99,7 @@ function _update()
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
     if btn("lmb") then
-        if (not lastlmb) and (not p.cool > 0) then
+        if (not lastlmb) and (not (p.cool > 0)) then
             table.insert(b, {
             x=(p.x)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             y=((p.y)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),

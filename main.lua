@@ -46,6 +46,7 @@ function _init()
     load_spr("B","./bullet.png","nearest")
     load_spr("TG","./grass.png","nearest")
     load_spr("TS","./sand.png","nearest")
+    load_snd("SH","./gunshot.wav","nearest")
 end
 
 function lerp(a, b, t)
@@ -104,6 +105,7 @@ function _update()
             d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()),
             t=300
             })
+            snd("sh")
         end
         lastlmb = true
     else

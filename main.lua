@@ -34,6 +34,7 @@ function _init()
     load_spr("RM","./RockM.png","nearest")
     load_spr("G","./pistol.png","nearest")
     load_spr("B","./bullet.png","nearest")
+    load_font("main","./Tiny5-Regular.ttf",false)
 end
 
 function lerp(a, b, t)
@@ -95,6 +96,7 @@ function _update()
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
                 table.remove(s,j)
+                scrprint("deadguy", s[j].x, s[j].y, 16)
             end
         end
         if b[i].t == 0 then

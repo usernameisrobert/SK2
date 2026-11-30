@@ -84,7 +84,7 @@ function _update()
         table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D"})
     end
     for i = 1, #s do
-        s[i].x = s[i].x - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
-        s[i].y = s[i].y - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
+        s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
+        s[i].y = s[i].y - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
     end
 end

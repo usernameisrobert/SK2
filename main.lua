@@ -135,7 +135,7 @@ function _update()
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
-    if math.random(80)==1 then
+    if math.random(20)==1 then
         d=math.random()*(math.pi*2)
         table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)

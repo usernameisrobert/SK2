@@ -75,6 +75,7 @@ function _update()
             x=(p.x)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             y=((p.y)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x())
+            t=60
             })
         end
         lastlmb = true
@@ -89,6 +90,10 @@ function _update()
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
         b[i].x = b[i].x + ((math.cos(b[i].d)*6))
         b[i].y = b[i].y + ((math.sin(b[i].d)*6))
+        b[i].t = b[i].t - 1
+        if b[i].t == 0 then
+            table.remove(b,i)
+        end
     end
     for i = 1, #e do
         mx = 0

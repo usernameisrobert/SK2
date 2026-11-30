@@ -36,6 +36,7 @@ function _init()
     load_spr("RM","./RockM.png","nearest")
     load_spr("G","./pistol.png","nearest")
     load_spr("B","./bullet.png","nearest")
+    load_spr("TG","./grass.png","nearest")
     load_font("main","./Tiny5-Regular.ttf",false)
 end
 
@@ -148,4 +149,9 @@ function _update()
     4, 
     4, 
     math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))
+    for i=1,30 do
+        for j=1,30 do
+            spr("TG",(i*80)-p.cx,(j*80)-p.cy,5,5)
+        end
+    end
 end

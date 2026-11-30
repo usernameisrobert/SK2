@@ -120,9 +120,9 @@ function _update()
         spr(e[mx].s,e[mx].x,e[mx].y,5,5,e[mx].d)
         table.remove(e,mx)
     end
-    for i = 1, #etx do
+    for i = #etx, 1, -1 do
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
-        table.remove(etx,mx)
+        table.remove(etx,i)
     end
     if math.random(80)==1 then
         d=math.random()*(math.pi*2)

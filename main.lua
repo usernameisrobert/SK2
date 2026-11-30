@@ -91,6 +91,12 @@ function _update()
         b[i].x = b[i].x + ((math.cos(b[i].d)*6))
         b[i].y = b[i].y + ((math.sin(b[i].d)*6))
         b[i].t = b[i].t - 1
+        for j = 1, #s do
+            if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
+                b[i].t = 0
+                table.remove(s,j)
+            end
+        end
         if b[i].t == 0 then
             table.remove(b,i)
         end

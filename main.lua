@@ -90,7 +90,7 @@ function _update()
                 mx = i
             end
         end
-        spr(e[mx].s,e[mx].x,e[mx].y,5,5)
+        spr(e[mx].s,e[mx].x,e[mx].y,5,5,e[mx].d)
         table.remove(e,mx)
     end
     if math.random(80)==1 then

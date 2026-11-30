@@ -121,16 +121,8 @@ function _update()
         table.remove(e,mx)
     end
     for i = 1, #etx do
-        mx = 0
-        mxv = math.huge
-        for i = 1, #etx do
-            if etx[i].y < mxv then
-                mxv = etx[i].y
-                mx = i
-            end
-        end
-        scrprint(etx[mx].t,etx[mx].x,etx[mx].y,etx[mx].s,etx[mx].c,"main")
-        table.remove(e,mx)
+        scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
+        table.remove(etx,mx)
     end
     if math.random(80)==1 then
         d=math.random()*(math.pi*2)

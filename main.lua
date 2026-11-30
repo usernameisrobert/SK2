@@ -122,8 +122,8 @@ function _update()
     end
     for i = #b, 1, -1 do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
-        b[i].x = b[i].x + ((math.cos(b[i].d)*6))
-        b[i].y = b[i].y + ((math.sin(b[i].d)*6))
+        b[i].x = b[i].x + ((math.cos(b[i].d)*16))
+        b[i].y = b[i].y + ((math.sin(b[i].d)*16))
         b[i].t = b[i].t - 1
         for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then

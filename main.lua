@@ -63,12 +63,12 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    table.insert(e, {x:p.x-p.cx,y:p.y-p.cy,s:"R" .. p.d})
-    table.insert(e, {x:s[1].x-p.cx,y:s[1].y-p.cy,s:"G" .. s[1].d})
-    for i = 1 to #e do
+    table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d})
+    table.insert(e, {x=s[1].x-p.cx,y=s[1].y-p.cy,s="G" .. s[1].d})
+    for i = 1, #e do
         mx = 0
         mxv = -1000
-        for i = 1 to #e do
+        for i = 1, #e do
             if e[i].y > mxv then
                 mxv = e[i].y
                 mx = i

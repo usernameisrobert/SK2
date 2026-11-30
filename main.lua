@@ -58,7 +58,9 @@ function lerp(a, b, t)
 end
 
 function _update(dt)
-    dt = (dt or (1/60)) * 60
+    dt = dt or 1
+    if dt > 6 then dt = 6 end
+
     cls()
     if mustimer <= 0 and mustimer > -1 then
         snd("son1")

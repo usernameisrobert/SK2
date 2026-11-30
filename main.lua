@@ -84,14 +84,14 @@ function _update()
     end
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
-        table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[1].d,d=0})
+        table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[i].d,d=0})
     end
-    for i = 1, #b do
+    for i = #b, 1, -1 do
         table.insert(e, {x=b[i].x-p.cx,y=b[i].y-p.cy,s="B",d=b[i].d})
         b[i].x = b[i].x + ((math.cos(b[i].d)*6))
         b[i].y = b[i].y + ((math.sin(b[i].d)*6))
         b[i].t = b[i].t - 1
-        for j = 1, #s do
+        for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
                 table.remove(s,j)

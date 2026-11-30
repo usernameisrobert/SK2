@@ -95,7 +95,7 @@ function _update()
         for j = #s, 1, -1 do
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
-                scrprint("deadguy", s[j].x, s[j].y, 0xffffff, 16)
+                scrprint("deadguy", s[j].x, s[j].y, 16, 0xffffff, "main")
                 table.remove(s,j)
             end
         end

@@ -25,6 +25,8 @@ function _init()
 
     etx = {}
 
+    g = {}
+
     config = {
         friction = 0.8,
         speed = 0.3,
@@ -53,7 +55,10 @@ function _update()
     cls()
     for i=0,math.floor(width()/80)+1 do
         for j=0,math.floor(height()/80)+1 do
-            spr("TG",((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,math.random(4)*(math.pi/2))
+            if not g[((i)-p.cx)+(math.floor(p.cx/80))][((j)-p.cy)+(math.floor(p.cy/80))] then
+                g[((i)-p.cx)+(math.floor(p.cx/80))][((j)-p.cy)+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2)}
+            end
+            spr("TG",((i*80)-p.cx)+(math.floor(p.cx/80)*80),((j*80)-p.cy)+(math.floor(p.cy/80)*80),5,5,g[((i)-p.cx)+(math.floor(p.cx/80))][((j)-p.cy)+(math.floor(p.cy/80))].d)
         end
     end
     p.cx = lerp(p.cx, p.x - (width()/2), 0.25)

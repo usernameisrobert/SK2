@@ -28,6 +28,7 @@ function _init()
     load_spr("RL","./RockL.png","nearest")
     load_spr("RR","./RockR.png","nearest")
     load_spr("RM","./RockM.png","nearest")
+    load_spr("G","./pistol.png","nearest")
 end
 
 function lerp(a, b, t)
@@ -87,4 +88,5 @@ function _update()
         s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
         s[i].y = s[i].y - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
     end
+    spr("G",math.cos(math.atan(p.y-mouse_y(), p.x-mouse_x()))*20, math.sin(p.y-mouse_y(), p.x-mouse_x())*20)
 end

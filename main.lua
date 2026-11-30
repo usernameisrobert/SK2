@@ -124,8 +124,8 @@ function _update()
         mx = 0
         mxv = math.huge
         for i = 1, #etx do
-            if e[i].y < mxv then
-                mxv = e[i].y
+            if etx[i].y < mxv then
+                mxv = etx[i].y
                 mx = i
             end
         end

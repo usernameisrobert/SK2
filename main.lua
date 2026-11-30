@@ -127,10 +127,16 @@ function _update()
     if math.random(80)==1 then
         d=math.random()*(math.pi*2)
         table.insert(s, {x=p.x+math.sin(d)*300, y=p.y+math.cos(d)*300, d="D", h=3})
-    end
+    end -- fine one comment for you pookie (im talking about absolutely aaden btw)
     for i = 1, #s do
-        s[i].x = s[i].x - math.cos(math.atan(s[i].y-p.y, s[i].x-p.x))
-        s[i].y = s[i].y - math.sin(math.atan(s[i].y-p.y, s[i].x-p.x))
+        slimedir = math.atan(s[i].y-p.y, s[i].x-p.x)
+        s[i].x = s[i].x - math.cos(slimedir)
+        s[i].y = s[i].y - math.sin(slimedir)
+        if math.deg(slimedir) < 45 and math.deg(slimedir) > -45 then
+            s[i] = "R"
+        else
+            s[i] = "D"
+        end
     end
     spr("G",
     (p.x-p.cx)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), 

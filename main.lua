@@ -63,9 +63,6 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    if btn("KeyE") then
-        table.insert(s, {x=p.x, y=p.y, d="D"})
-    end
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d})
     for i = 1, #s do
         table.insert(e, {x=s[i].x-p.cx,y=s[i].y-p.cy,s="G" .. s[1].d})
@@ -81,5 +78,9 @@ function _update()
         end
         spr(e[mx].s,e[mx].x,e[mx].y,5,5)
         table.remove(e,mx)
+    end
+    if math.floor(math.random(20))==1 then
+        d=math.random(math.pi*2)
+        table.insert(s, {x=math.sin(d)*300, y=math.cos(d)*300, d="D"})
     end
 end

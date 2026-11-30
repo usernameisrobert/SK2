@@ -60,7 +60,7 @@ end
 function _update()
     cls()
     if mustimer == 0 then
-        snd("SKOST")
+        snd("son1")
         mustimer = 3141
     end
     mustimer = mustimer-1

@@ -16,6 +16,8 @@ function _init()
         cool=0
     }
 
+    mustimer = 0
+
     lastlmb = false
 
     s = {}
@@ -47,7 +49,8 @@ function _init()
     load_spr("B","./bullet.png","nearest")
     load_spr("TG","./grass.png","nearest")
     load_spr("TS","./sand.png","nearest")
-    load_snd("SH","./gunshot.wav","nearest")
+    load_snd("SH","./gunshot.wav")
+    load_snd("son1","./SKOST.mp3")
 end
 
 function lerp(a, b, t)
@@ -56,6 +59,11 @@ end
 
 function _update()
     cls()
+    if mustimer == 0 then
+        snd("SKOST")
+        mustimer = 3141
+    end
+    mustimer = mustimer-1
     for i=0,math.floor(width()/80)+1 do
         for j=0,math.floor(height()/80)+1 do
             if not g[((i))+(math.floor(p.cx/80))] then

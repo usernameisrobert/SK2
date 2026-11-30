@@ -105,6 +105,8 @@ function _update()
             d=math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()),
             t=300
             })
+            p.x=(p.x)-(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60))
+            p.y=((p.y)+20)-(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60))
             snd("SH")
         end
         lastlmb = true

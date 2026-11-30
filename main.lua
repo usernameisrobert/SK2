@@ -133,9 +133,11 @@ function _update()
         s[i].x = s[i].x - math.cos(slimedir)
         s[i].y = s[i].y - math.sin(slimedir)
         if math.deg(slimedir) < 45 and math.deg(slimedir) > -45 then
-            s[i].d = "R"
-        else
+            s[i].d = "L"
+        elseif math.deg(slimedir) < 135 and math.deg(slimedir) > 45 then
             s[i].d = "D"
+        else
+            s[i].d = "R"
         end
     end
     spr("G",

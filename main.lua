@@ -69,7 +69,7 @@ function _update()
         mx = 0
         mxv = -1000
         for i = 1, #e do
-            if e[i].y > mxv then
+            if e[i].y < mxv then
                 mxv = e[i].y
                 mx = i
             end

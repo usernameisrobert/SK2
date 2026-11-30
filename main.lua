@@ -1,5 +1,3 @@
-local stuff = require("stuffs")
-
 function _init()
     p = {
         x=100, 

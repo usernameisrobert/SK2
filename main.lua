@@ -96,7 +96,7 @@ function _update()
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
                 s[j].h = s[j].h - 1
-                if s[j].j == 0 then
+                if s[j].h == 0 then
                     table.remove(s,j)
                 end
             end

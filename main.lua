@@ -1,3 +1,4 @@
+local stuff = require("stuffs")
 
 function _init()
     p = {
@@ -11,6 +12,8 @@ function _init()
     }
 
     s = {{x=100,y=100,d="D"}}
+
+    e = {}
     
     config = {
         friction = 0.8,
@@ -62,6 +65,18 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    spr("R" .. p.d,p.x-p.cx,p.y-p.cy,5,5)
-    spr("G" .. s[1].d,s[1].x-p.cx,s[1].y-p.cy,5,5)
+    table.insert(e, {x:p.x-p.cx,y:p.y-p.cy,s:"R" .. p.d})
+    table.insert(e, {x:s[1].x-p.cx,y:s[1].y-p.cy,s:"G" .. s[1].d})
+    for i = 1 to #e do
+        mx = 0
+        mxv = -1000
+        for i = 1 to #e do
+            if e[i].y > mxv then
+                mxv = e[i].y
+                mx = i
+            end
+        end
+        spr(e[mx].s,e[mx].x,e[mx].y,5,5)
+        table.remove(e,mx)
+    end
 end

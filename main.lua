@@ -106,7 +106,7 @@ function _update()
         p.d="R"
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
-    if btn("KeyZ") then
+    if btn("lmb") and mustimer<0 then
         mustimer = 5
     end
     if btn("lmb") then

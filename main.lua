@@ -13,6 +13,7 @@ function _init()
         d="M",
         cx=0,
         cy=0,
+        cool=0
     }
 
     lastlmb = false
@@ -98,7 +99,7 @@ function _update()
         if btn("shift") then p.vx = p.vx + config.runspeed end
     end
     if btn("lmb") then
-        if not lastlmb then
+        if (not lastlmb) and (not p.cool > 0) then
             table.insert(b, {
             x=(p.x)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
             y=((p.y)+20)+(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)),
@@ -108,11 +109,13 @@ function _update()
             p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
             p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
             snd("SH")
+            p.cool = 20
         end
         lastlmb = true
     else
         lastlmb = false
     end
+    p.cool = p.cool - 1
     table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     for i = 1, #s do
         ssx=s[i].x-p.cx -- so fucking close to sex

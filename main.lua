@@ -148,7 +148,7 @@ function _update(dt)
             blink = true
         end
     end
-    blcounter = blcounter + 1
+    blcount = blcount + 1
     if not blink then
         table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     end

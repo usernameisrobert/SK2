@@ -54,6 +54,8 @@
     throw new Error('WebGL is not supported in this browser.');
   }
 
+  const uintIndexExt = gl.getExtension('OES_element_index_uint');
+
   let virtualWidth = null;
   let virtualHeight = null;
   let scaleMode = 'fit'; // 'fit' | 'fill' | 'stretch' | 'original'
@@ -107,14 +109,15 @@
   applyLayout();
 
   // ---------------------------------------------------------------------------
-  // 2. Unified WebGL Shader Program (Sprites, Text, Shapes, AA & Pixel Modes)
+  // 2. Unified WebGL Shader Program (Sprites, Glyphs, Shapes, AA & Pixel Modes)
   // ---------------------------------------------------------------------------
   const VERT_SRC = `
     precision highp float;
 
     attribute vec2 a_pos;
     attribute vec2 a_uv;
-    attribute vec4 a_uvBounds;
+    attribute vec2 a_uvMin;
+    attribute vec2 a_uvMax;
     attribute vec4 a_color;
     attribute vec2 a_local;
     attribute vec2 a_mode;
@@ -131,7 +134,7 @@
       vec2 ndc = (a_pos / u_resolution) * 2.0 - 1.0;
       gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
       v_uv = a_uv;
-      v_uvBounds = a_uvBounds;
+      v_uvBounds = vec4(a_uvMin, a_uvMax);
       v_color = a_color;
       v_local = a_local;
       v_mode = a_mode;
@@ -159,9 +162,9 @@
     varying vec2 v_mode;
 
     void main() {
-      int mode = int(v_mode.x + 0.5);
+      float m = v_mode.x;
 
-      if (mode == 0) {
+      if (m < 0.5) {
         vec2 uv = clamp(v_uv, v_uvBounds.xy, v_uvBounds.zw);
         vec2 texelUV = (floor(uv * u_atlasSize) + 0.5) / u_atlasSize;
         vec4 tex = texture2D(u_atlas, texelUV);
@@ -171,7 +174,7 @@
         return;
       }
 
-      if (mode == 1) {
+      if (m < 1.5) {
         vec2 uv = clamp(v_uv, v_uvBounds.xy, v_uvBounds.zw);
         vec4 tex = texture2D(u_atlas, uv);
         vec4 outCol = tex * v_color;
@@ -180,7 +183,7 @@
         return;
       }
 
-      if (mode == 2) {
+      if (m < 2.5) {
         float dist = length(v_local);
         float alpha = 1.0 - smoothstep(v_mode.y - 0.5, v_mode.y + 0.5, dist);
         if (alpha <= 0.001) discard;
@@ -188,7 +191,7 @@
         return;
       }
 
-      if (mode == 3) {
+      if (m < 3.5) {
         float ringDist = abs(length(v_local) - v_mode.y);
         float alpha = 1.0 - smoothstep(v_uv.x - 0.5, v_uv.x + 0.5, ringDist);
         if (alpha <= 0.001) discard;
@@ -196,14 +199,14 @@
         return;
       }
 
-      if (mode == 4) {
+      if (m < 4.5) {
         vec2 p = floor(v_local + 0.5);
         if (length(p) > v_mode.y + 0.25) discard;
         gl_FragColor = v_color;
         return;
       }
 
-      if (mode == 5) {
+      if (m < 5.5) {
         vec2 p = floor(v_local + 0.5);
         float ringDist = abs(length(p) - v_mode.y);
         if (ringDist > v_uv.x + 0.25) discard;
@@ -211,7 +214,7 @@
         return;
       }
 
-      // mode == 6: Smooth AA line segment
+      // m >= 5.5: Smooth AA line segment
       float dx = abs(v_local.x) - v_uv.x;
       float dy = abs(v_local.y) - v_uv.y;
       float edgeDist = max(dx, dy);
@@ -233,67 +236,67 @@
     return shader;
   }
 
-  const program = gl.createProgram();
-  gl.attachShader(program, compileShader(gl.VERTEX_SHADER, VERT_SRC));
-  gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`WebGL Program Link Error: ${gl.getProgramInfoLog(program)}`);
+  let program = null;
+  let uResolutionLoc = null;
+  let uAtlasLoc = null;
+  let uAtlasSizeLoc = null;
+  let aPosLoc = 0;
+  let aUvLoc = 1;
+  let aUvMinLoc = 2;
+  let aUvMaxLoc = 3;
+  let aColorLoc = 4;
+  let aLocalLoc = 5;
+  let aModeLoc = 6;
+
+  function initShaderProgram() {
+    program = gl.createProgram();
+    gl.attachShader(program, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+    gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(`WebGL Program Link Error: ${gl.getProgramInfoLog(program)}`);
+    }
+    gl.useProgram(program);
+
+    uResolutionLoc = gl.getUniformLocation(program, 'u_resolution');
+    uAtlasLoc = gl.getUniformLocation(program, 'u_atlas');
+    uAtlasSizeLoc = gl.getUniformLocation(program, 'u_atlasSize');
+
+    aPosLoc = gl.getAttribLocation(program, 'a_pos');
+    aUvLoc = gl.getAttribLocation(program, 'a_uv');
+    aUvMinLoc = gl.getAttribLocation(program, 'a_uvMin');
+    aUvMaxLoc = gl.getAttribLocation(program, 'a_uvMax');
+    aColorLoc = gl.getAttribLocation(program, 'a_color');
+    aLocalLoc = gl.getAttribLocation(program, 'a_local');
+    aModeLoc = gl.getAttribLocation(program, 'a_mode');
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
-  gl.useProgram(program);
 
-  const uResolutionLoc = gl.getUniformLocation(program, 'u_resolution');
-  const uAtlasLoc = gl.getUniformLocation(program, 'u_atlas');
-  const uAtlasSizeLoc = gl.getUniformLocation(program, 'u_atlasSize');
-
-  const aPosLoc = gl.getAttribLocation(program, 'a_pos');
-  const aUvLoc = gl.getAttribLocation(program, 'a_uv');
-  const aUvBoundsLoc = gl.getAttribLocation(program, 'a_uvBounds');
-  const aColorLoc = gl.getAttribLocation(program, 'a_color');
-  const aLocalLoc = gl.getAttribLocation(program, 'a_local');
-  const aModeLoc = gl.getAttribLocation(program, 'a_mode');
-
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  initShaderProgram();
 
   // ---------------------------------------------------------------------------
-  // 3. Dynamic Shelf-Packed WebGL Texture Atlas (Sprites + Text + Solid Pixel)
+  // 3. Shelf-Packed Texture Atlas + Font Glyph Cache (Zero Mid-Frame Wipes)
   // ---------------------------------------------------------------------------
   const maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
   const ATLAS_SIZE = Math.min(4096, maxTexSize);
 
-  const atlasTexture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    0,
-    gl.RGBA,
-    ATLAS_SIZE,
-    ATLAS_SIZE,
-    0,
-    gl.RGBA,
-    gl.UNSIGNED_BYTE,
-    new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4)
-  );
-
-  gl.uniform1i(uAtlasLoc, 0);
-  gl.uniform1f(uAtlasSizeLoc, ATLAS_SIZE);
-
+  let atlasTexture = gl.createTexture();
   let atlasCursorX = 0;
   let atlasCursorY = 0;
   let atlasShelfHeight = 0;
+  let atlasNeedsResetNextFrame = false;
   let whiteUV = null;
 
   const spriteCache = new Map();    // id -> { img, filter, region }
   const fontCache = new Map();      // id -> { family, aa }
-  const textAtlasCache = new Map(); // cacheKey -> { region, pad, w, h }
+  const fontGlyphAtlases = new Map(); // `${fontFamily}|${bakedSize}|${useAA}` -> glyphSet
 
-  function packSourceIntoAtlas(source, w, h) {
+  const stagingCanvas = document.createElement('canvas');
+  const stagingCtx = stagingCanvas.getContext('2d');
+
+  function packSourceIntoAtlas(source, w, h, extrudeEdges) {
     const padW = w + 2;
     const padH = h + 2;
     if (padW > ATLAS_SIZE || padH > ATLAS_SIZE) {
@@ -307,7 +310,7 @@
     }
 
     if (atlasCursorY + padH > ATLAS_SIZE) {
-      return null; // Atlas is full
+      return null;
     }
 
     const px = atlasCursorX;
@@ -315,39 +318,55 @@
     atlasCursorX += padW;
     if (padH > atlasShelfHeight) atlasShelfHeight = padH;
 
-    // Draw into a tiny 1px-extruded staging canvas so bilinear scaling never bleeds
-    const stage = document.createElement('canvas');
-    stage.width = padW;
-    stage.height = padH;
-    const sctx = stage.getContext('2d');
-    sctx.imageSmoothingEnabled = false;
-    sctx.drawImage(source, 1, 1, w, h);
-    // Extrude 1px borders
-    sctx.drawImage(stage, 1, 1, w, 1, 1, 0, w, 1);           // top
-    sctx.drawImage(stage, 1, h, w, 1, 1, h + 1, w, 1);       // bottom
-    sctx.drawImage(stage, 1, 0, 1, padH, 0, 0, 1, padH);     // left
-    sctx.drawImage(stage, w, 0, 1, padH, w + 1, 0, 1, padH); // right
+    stagingCanvas.width = padW;
+    stagingCanvas.height = padH;
+    stagingCtx.clearRect(0, 0, padW, padH);
+    stagingCtx.imageSmoothingEnabled = false;
+    stagingCtx.drawImage(source, 1, 1, w, h);
+
+    if (extrudeEdges) {
+      stagingCtx.drawImage(stagingCanvas, 1, 1, w, 1, 1, 0, w, 1);
+      stagingCtx.drawImage(stagingCanvas, 1, h, w, 1, 1, h + 1, w, 1);
+      stagingCtx.drawImage(stagingCanvas, 1, 0, 1, padH, 0, 0, 1, padH);
+      stagingCtx.drawImage(stagingCanvas, w, 0, 1, padH, w + 1, 0, 1, padH);
+    }
 
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, px, py, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, px, py, gl.RGBA, gl.UNSIGNED_BYTE, stagingCanvas);
 
     const inv = 1.0 / ATLAS_SIZE;
+    const minU = (px + 1.5) * inv;
+    const minV = (py + 1.5) * inv;
+    const maxU = (px + w + 0.5) * inv;
+    const maxV = (py + h + 0.5) * inv;
+
+    const minU16 = Math.max(0, Math.min(65535, Math.round(minU * 65535)));
+    const minV16 = Math.max(0, Math.min(65535, Math.round(minV * 65535)));
+    const maxU16 = Math.max(0, Math.min(65535, Math.round(maxU * 65535)));
+    const maxV16 = Math.max(0, Math.min(65535, Math.round(maxV * 65535)));
+
     return {
       u0: (px + 1) * inv,
       v0: (py + 1) * inv,
       u1: (px + 1 + w) * inv,
       v1: (py + 1 + h) * inv,
-      minU: (px + 1.5) * inv,
-      minV: (py + 1.5) * inv,
-      maxU: (px + w + 0.5) * inv,
-      maxV: (py + h + 0.5) * inv,
+      uvMinPacked: (minV16 << 16) | minU16,
+      uvMaxPacked: (maxV16 << 16) | maxU16,
       w,
       h
     };
   }
 
   function resetAndRepackAtlas() {
+    if (!atlasTexture) {
+      atlasTexture = gl.createTexture();
+    }
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
@@ -359,86 +378,127 @@
       gl.UNSIGNED_BYTE,
       new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4)
     );
+
+    gl.useProgram(program);
+    gl.uniform1i(uAtlasLoc, 0);
+    gl.uniform1f(uAtlasSizeLoc, ATLAS_SIZE);
+
     atlasCursorX = 0;
     atlasCursorY = 0;
     atlasShelfHeight = 0;
-    textAtlasCache.clear();
+    atlasNeedsResetNextFrame = false;
+    fontGlyphAtlases.clear();
 
-    // Repack 2x2 solid white pixel block at (0, 0)
+    // Pack 2x2 solid white pixel block at (0, 0)
     const whiteCanvas = document.createElement('canvas');
     whiteCanvas.width = 2;
     whiteCanvas.height = 2;
     const wctx = whiteCanvas.getContext('2d');
     wctx.fillStyle = '#ffffff';
     wctx.fillRect(0, 0, 2, 2);
-    whiteUV = packSourceIntoAtlas(whiteCanvas, 2, 2);
+    whiteUV = packSourceIntoAtlas(whiteCanvas, 2, 2, true);
 
-    // Repack all persistent sprites in-place
+    // Repack all persistent sprites
     for (const entry of spriteCache.values()) {
-      entry.region = packSourceIntoAtlas(entry.img, entry.img.width, entry.img.height);
+      entry.region = packSourceIntoAtlas(entry.img, entry.img.width, entry.img.height, true);
     }
   }
 
   resetAndRepackAtlas();
 
   // ---------------------------------------------------------------------------
-  // 4. Delta-Diffed GPU Vertex Streamer
-  //    - Groups all draw calls into one flat typed buffer per frame
-  //    - Uploads full buffer on frame 1, then ONLY sends changed word spans!
+  // 4. Compact 48-Byte Indexed Vertex Streamer + Delta-Diff GPU Uploader
   // ---------------------------------------------------------------------------
-  // Vertex layout (52 bytes = 13 32-bit words per vertex):
+  // Vertex layout (48 bytes = 12 32-bit words per vertex, 4 vertices per quad):
   //   0: pos.x (f32)
   //   1: pos.y (f32)
   //   2: uv.x  (f32)
   //   3: uv.y  (f32)
-  //   4: uvBounds.x (f32)
-  //   5: uvBounds.y (f32)
-  //   6: uvBounds.z (f32)
-  //   7: uvBounds.w (f32)
-  //   8: color RGBA (4x u8 normalized)
-  //   9: local.x (f32)
-  //  10: local.y (f32)
-  //  11: mode.x (f32)
-  //  12: mode.y (f32)
-  const WORDS_PER_VERTEX = 13;
+  //   4: uvMin (u16x2 normalized)
+  //   5: uvMax (u16x2 normalized)
+  //   6: color RGBA (u8x4 normalized)
+  //   7: local.x (f32)
+  //   8: local.y (f32)
+  //   9: mode.x (f32)
+  //  10: mode.y (f32)
+  //  11: reserved/pad (u32 = 0 for clean 16-byte GPU cache alignment)
+  const WORDS_PER_VERTEX = 12;
   const BYTES_PER_VERTEX = WORDS_PER_VERTEX * 4;
-  const VERTS_PER_QUAD = 6;
-  const WORDS_PER_QUAD = WORDS_PER_VERTEX * VERTS_PER_QUAD;
+  const VERTS_PER_QUAD = 4;
+  const INDICES_PER_QUAD = 6;
+  const WORDS_PER_QUAD = WORDS_PER_VERTEX * VERTS_PER_QUAD; // 48 words = 192 bytes
 
   let capacityQuads = 2048;
   let currArrayBuf = new ArrayBuffer(capacityQuads * WORDS_PER_QUAD * 4);
   let currF32 = new Float32Array(currArrayBuf);
   let currU32 = new Uint32Array(currArrayBuf);
-  let currU8 = new Uint8Array(currArrayBuf);
 
   let prevArrayBuf = new ArrayBuffer(capacityQuads * WORDS_PER_QUAD * 4);
   let prevU32 = new Uint32Array(prevArrayBuf);
 
-  const vbo = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bufferData(gl.ARRAY_BUFFER, currArrayBuf.byteLength, gl.DYNAMIC_DRAW);
+  let vbo = gl.createBuffer();
+  let ibo = gl.createBuffer();
 
-  function bindVertexAttributes() {
+  function uploadIndexBuffer(quadCount) {
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    if (uintIndexExt) {
+      const indices = new Uint32Array(quadCount * INDICES_PER_QUAD);
+      for (let q = 0; q < quadCount; q++) {
+        const vBase = q * 4;
+        const iBase = q * 6;
+        indices[iBase] = vBase;
+        indices[iBase + 1] = vBase + 1;
+        indices[iBase + 2] = vBase + 2;
+        indices[iBase + 3] = vBase;
+        indices[iBase + 4] = vBase + 2;
+        indices[iBase + 5] = vBase + 3;
+      }
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    } else {
+      const maxChunkQuads = Math.min(quadCount, 16384);
+      const indices = new Uint16Array(maxChunkQuads * INDICES_PER_QUAD);
+      for (let q = 0; q < maxChunkQuads; q++) {
+        const vBase = q * 4;
+        const iBase = q * 6;
+        indices[iBase] = vBase;
+        indices[iBase + 1] = vBase + 1;
+        indices[iBase + 2] = vBase + 2;
+        indices[iBase + 3] = vBase;
+        indices[iBase + 4] = vBase + 2;
+        indices[iBase + 5] = vBase + 3;
+      }
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    }
+  }
+
+  function bindVertexAttributes(byteOffset = 0) {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.enableVertexAttribArray(aPosLoc);
-    gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, 0);
+    gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, byteOffset + 0);
 
     gl.enableVertexAttribArray(aUvLoc);
-    gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, 8);
+    gl.vertexAttribPointer(aUvLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, byteOffset + 8);
 
-    gl.enableVertexAttribArray(aUvBoundsLoc);
-    gl.vertexAttribPointer(aUvBoundsLoc, 4, gl.FLOAT, false, BYTES_PER_VERTEX, 16);
+    gl.enableVertexAttribArray(aUvMinLoc);
+    gl.vertexAttribPointer(aUvMinLoc, 2, gl.UNSIGNED_SHORT, true, BYTES_PER_VERTEX, byteOffset + 16);
+
+    gl.enableVertexAttribArray(aUvMaxLoc);
+    gl.vertexAttribPointer(aUvMaxLoc, 2, gl.UNSIGNED_SHORT, true, BYTES_PER_VERTEX, byteOffset + 20);
 
     gl.enableVertexAttribArray(aColorLoc);
-    gl.vertexAttribPointer(aColorLoc, 4, gl.UNSIGNED_BYTE, true, BYTES_PER_VERTEX, 32);
+    gl.vertexAttribPointer(aColorLoc, 4, gl.UNSIGNED_BYTE, true, BYTES_PER_VERTEX, byteOffset + 24);
 
     gl.enableVertexAttribArray(aLocalLoc);
-    gl.vertexAttribPointer(aLocalLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, 36);
+    gl.vertexAttribPointer(aLocalLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, byteOffset + 28);
 
     gl.enableVertexAttribArray(aModeLoc);
-    gl.vertexAttribPointer(aModeLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, 44);
+    gl.vertexAttribPointer(aModeLoc, 2, gl.FLOAT, false, BYTES_PER_VERTEX, byteOffset + 36);
   }
-  bindVertexAttributes();
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, currArrayBuf.byteLength, gl.DYNAMIC_DRAW);
+  uploadIndexBuffer(capacityQuads);
+  bindVertexAttributes(0);
 
   let currentQuads = 0;
   let prevWords = 0;
@@ -464,7 +524,6 @@
     currArrayBuf = nextCurrBuf;
     currF32 = new Float32Array(currArrayBuf);
     currU32 = new Uint32Array(currArrayBuf);
-    currU8 = new Uint8Array(currArrayBuf);
 
     const nextPrevBuf = new ArrayBuffer(newByteLen);
     new Uint32Array(nextPrevBuf).set(prevU32.subarray(0, prevWords));
@@ -473,64 +532,93 @@
 
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, newByteLen, gl.DYNAMIC_DRAW);
-    // Force full re-upload of the active frame after VBO reallocation
+    uploadIndexBuffer(capacityQuads);
+    bindVertexAttributes(0);
     prevWords = 0;
   }
 
   function pushQuad(
     x0, y0, x1, y1, x2, y2, x3, y3,
     u0, v0, u1, v1,
-    minU, minV, maxU, maxV,
-    r, g, b, a,
+    uvMinPacked, uvMaxPacked,
+    rgbaPacked,
     lx0, ly0, lx1, ly1,
     modeX, modeY
   ) {
-    ensureQuadCapacity(currentQuads + 1);
-    const base = currentQuads * WORDS_PER_QUAD;
+    if (currentQuads >= capacityQuads) {
+      ensureQuadCapacity(currentQuads + 1);
+    }
+    const w = currentQuads * WORDS_PER_QUAD;
     currentQuads++;
 
-    // Triangle 1: (0: TL, 1: TR, 2: BR)
-    // Triangle 2: (3: TL, 4: BR, 5: BL)
-    const xs = [x0, x1, x2, x0, x2, x3];
-    const ys = [y0, y1, y2, y0, y2, y3];
-    const us = [u0, u1, u1, u0, u1, u0];
-    const vs = [v0, v0, v1, v0, v1, v1];
-    const lxs = [lx0, lx1, lx1, lx0, lx1, lx0];
-    const lys = [ly0, ly0, ly1, ly0, ly1, ly1];
+    const f32 = currF32;
+    const u32 = currU32;
 
-    for (let v = 0; v < 6; v++) {
-      const w = base + v * WORDS_PER_VERTEX;
-      currF32[w] = xs[v];
-      currF32[w + 1] = ys[v];
-      currF32[w + 2] = us[v];
-      currF32[w + 3] = vs[v];
-      currF32[w + 4] = minU;
-      currF32[w + 5] = minV;
-      currF32[w + 6] = maxU;
-      currF32[w + 7] = maxV;
+    // Vertex 0: Top-Left
+    f32[w] = x0;
+    f32[w + 1] = y0;
+    f32[w + 2] = u0;
+    f32[w + 3] = v0;
+    u32[w + 4] = uvMinPacked;
+    u32[w + 5] = uvMaxPacked;
+    u32[w + 6] = rgbaPacked;
+    f32[w + 7] = lx0;
+    f32[w + 8] = ly0;
+    f32[w + 9] = modeX;
+    f32[w + 10] = modeY;
+    u32[w + 11] = 0;
 
-      const byteIdx = (w + 8) * 4;
-      currU8[byteIdx] = r;
-      currU8[byteIdx + 1] = g;
-      currU8[byteIdx + 2] = b;
-      currU8[byteIdx + 3] = a;
+    // Vertex 1: Top-Right
+    f32[w + 12] = x1;
+    f32[w + 13] = y1;
+    f32[w + 14] = u1;
+    f32[w + 15] = v0;
+    u32[w + 16] = uvMinPacked;
+    u32[w + 17] = uvMaxPacked;
+    u32[w + 18] = rgbaPacked;
+    f32[w + 19] = lx1;
+    f32[w + 20] = ly0;
+    f32[w + 21] = modeX;
+    f32[w + 22] = modeY;
+    u32[w + 23] = 0;
 
-      currF32[w + 9] = lxs[v];
-      currF32[w + 10] = lys[v];
-      currF32[w + 11] = modeX;
-      currF32[w + 12] = modeY;
-    }
+    // Vertex 2: Bottom-Right
+    f32[w + 24] = x2;
+    f32[w + 25] = y2;
+    f32[w + 26] = u1;
+    f32[w + 27] = v1;
+    u32[w + 28] = uvMinPacked;
+    u32[w + 29] = uvMaxPacked;
+    u32[w + 30] = rgbaPacked;
+    f32[w + 31] = lx1;
+    f32[w + 32] = ly1;
+    f32[w + 33] = modeX;
+    f32[w + 34] = modeY;
+    u32[w + 35] = 0;
+
+    // Vertex 3: Bottom-Left
+    f32[w + 36] = x3;
+    f32[w + 37] = y3;
+    f32[w + 38] = u0;
+    f32[w + 39] = v1;
+    u32[w + 40] = uvMinPacked;
+    u32[w + 41] = uvMaxPacked;
+    u32[w + 42] = rgbaPacked;
+    f32[w + 43] = lx0;
+    f32[w + 44] = ly1;
+    f32[w + 45] = modeX;
+    f32[w + 46] = modeY;
+    u32[w + 47] = 0;
   }
 
   function flushFrame() {
-    const currentVerts = currentQuads * VERTS_PER_QUAD;
     const currentWords = currentQuads * WORDS_PER_QUAD;
     let uploadedBytes = 0;
 
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
 
     if (currentWords > 0) {
-      // Merge dirty spans separated by <= 64 words (256 bytes) to minimize subData calls
+      // Coalesce dirty ranges separated by <= 64 words (256 bytes)
       const MERGE_GAP_WORDS = 64;
       let i = 0;
       while (i < currentWords) {
@@ -572,17 +660,46 @@
     gl.clearColor(clearR, clearG, clearB, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    if (currentVerts > 0) {
-      gl.drawArrays(gl.TRIANGLES, 0, currentVerts);
-      statDrawCalls = 1;
-    } else {
-      statDrawCalls = 0;
+    let drawCalls = 0;
+    if (currentQuads > 0) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      if (uintIndexExt) {
+        bindVertexAttributes(0);
+        gl.drawElements(gl.TRIANGLES, currentQuads * INDICES_PER_QUAD, gl.UNSIGNED_INT, 0);
+        drawCalls = 1;
+      } else {
+        const CHUNK_QUADS = 16384;
+        for (let offsetQuads = 0; offsetQuads < currentQuads; offsetQuads += CHUNK_QUADS) {
+          const countQuads = Math.min(CHUNK_QUADS, currentQuads - offsetQuads);
+          bindVertexAttributes(offsetQuads * WORDS_PER_QUAD * 4);
+          gl.drawElements(gl.TRIANGLES, countQuads * INDICES_PER_QUAD, gl.UNSIGNED_SHORT, 0);
+          drawCalls++;
+        }
+      }
     }
 
+    statDrawCalls = drawCalls;
     statTotalBytes = currentWords * 4;
     statUploadedBytes = uploadedBytes;
     statQuadCount = currentQuads;
   }
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('webglcontextrestored', () => {
+    initShaderProgram();
+    vbo = gl.createBuffer();
+    ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, currArrayBuf.byteLength, gl.DYNAMIC_DRAW);
+    uploadIndexBuffer(capacityQuads);
+    bindVertexAttributes(0);
+    atlasTexture = gl.createTexture();
+    resetAndRepackAtlas();
+    prevWords = 0;
+  });
 
   // ---------------------------------------------------------------------------
   // 5. Input State (Keyboard & Mouse mapped to Virtual Coordinates)
@@ -646,7 +763,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Web Audio API Setup & Text/Color Helpers
+  // 6. Web Audio API Setup & Glyph Atlas Font Renderer
   // ---------------------------------------------------------------------------
   const pendingLoads = [];
   const soundCache = new Map(); // id -> AudioBuffer
@@ -662,39 +779,37 @@
   window.addEventListener('pointerdown', unlockAudio, { passive: true });
   window.addEventListener('keydown', unlockAudio, { passive: true });
 
-  function parseColorRGBA(LState, idx, defaultHex = 0xffffff) {
+  const WHITE_RGBA = 0xffffffff;
+
+  function packRGBA(r, g, b, a) {
+    return ((a & 0xff) << 24) | ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff);
+  }
+
+  function parseColorPacked(LState, idx, defaultHex = 0xffffff) {
     if (lua.lua_gettop(LState) < idx || lua.lua_isnil(LState, idx)) {
-      return [
-        (defaultHex >> 16) & 0xff,
-        (defaultHex >> 8) & 0xff,
-        defaultHex & 0xff,
-        255
-      ];
+      return packRGBA((defaultHex >> 16) & 0xff, (defaultHex >> 8) & 0xff, defaultHex & 0xff, 255);
     }
     if (lua.lua_isnumber(LState, idx)) {
       const val = lua.lua_tointeger(LState, idx) >>> 0;
-      const hasAlpha = val > 0xffffff;
-      return [
-        (val >> 16) & 0xff,
-        (val >> 8) & 0xff,
-        val & 0xff,
-        hasAlpha ? ((val >>> 24) & 0xff) : 255
-      ];
+      const a = val > 0xffffff ? ((val >>> 24) & 0xff) : 255;
+      return packRGBA((val >> 16) & 0xff, (val >> 8) & 0xff, val & 0xff, a);
     }
     const str = to_jsstring(lua.lua_tostring(LState, idx)).trim();
     const clean = str.startsWith('#')
       ? str.slice(1)
       : (str.startsWith('0x') || str.startsWith('0X') ? str.slice(2) : str);
     const num = parseInt(clean, 16) || defaultHex;
-    return [
-      (num >> 16) & 0xff,
-      (num >> 8) & 0xff,
-      num & 0xff,
-      255
-    ];
+    return packRGBA((num >> 16) & 0xff, (num >> 8) & 0xff, num & 0xff, 255);
   }
 
-  function emitSolidRect(x, y, w, h, r, g, b, a, aa) {
+  function parseClearRGB(LState, idx, defaultHex = 0x1a1b26) {
+    const packed = parseColorPacked(LState, idx, defaultHex);
+    clearR = (packed & 0xff) / 255;
+    clearG = ((packed >>> 8) & 0xff) / 255;
+    clearB = ((packed >>> 16) & 0xff) / 255;
+  }
+
+  function emitSolidRect(x, y, w, h, rgbaPacked, aa) {
     const rx = aa ? x : Math.round(x);
     const ry = aa ? y : Math.round(y);
     const rw = aa ? w : Math.round(w);
@@ -704,15 +819,15 @@
       rx + rw, ry,
       rx + rw, ry + rh,
       rx, ry + rh,
-      whiteUV.minU, whiteUV.minV, whiteUV.maxU, whiteUV.maxV,
-      whiteUV.minU, whiteUV.minV, whiteUV.maxU, whiteUV.maxV,
-      r, g, b, a,
+      whiteUV.u0, whiteUV.v0, whiteUV.u1, whiteUV.v1,
+      whiteUV.uvMinPacked, whiteUV.uvMaxPacked,
+      rgbaPacked,
       0, 0, 1, 1,
       0, 0
     );
   }
 
-  function emitPixelBresenhamLine(x0, y0, x1, y1, r, g, b, a, lw = 1) {
+  function emitPixelBresenhamLine(x0, y0, x1, y1, rgbaPacked, lw = 1) {
     x0 = Math.round(x0); y0 = Math.round(y0);
     x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0);
@@ -723,7 +838,7 @@
     const half = Math.floor(lw / 2);
 
     while (true) {
-      emitSolidRect(x0 - half, y0 - half, lw, lw, r, g, b, a, false);
+      emitSolidRect(x0 - half, y0 - half, lw, lw, rgbaPacked, false);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 > -dy) { err -= dy; x0 += sx; }
@@ -731,45 +846,76 @@
     }
   }
 
-  const measureCanvas = document.createElement('canvas');
-  const measureCtx = measureCanvas.getContext('2d');
+  // Per-font-size glyph atlas: caches individual characters in white and tints via vertex color
+  const glyphCanvas = document.createElement('canvas');
+  const glyphCtx = glyphCanvas.getContext('2d');
 
-  function getTextAtlasEntry(text, fontFamily, fontSize, cssColor, useAA) {
-    const cacheKey = `${fontFamily}|${fontSize}|${cssColor}|${useAA ? 1 : 0}|${text}`;
-    const existing = textAtlasCache.get(cacheKey);
-    if (existing) return existing;
+  function bakeSingleGlyph(glyphSet, ch) {
+    const { fontSpec, useAA, ascent, descent, pad } = glyphSet;
+    glyphCtx.font = fontSpec;
+    const metrics = glyphCtx.measureText(ch);
+    const advance = metrics.width || glyphSet.bakedSize * 0.5;
+    const drawW = Math.max(1, Math.ceil(advance) + pad * 2);
+    const drawH = Math.max(1, ascent + descent + pad * 2);
 
-    const fontSpec = `${fontSize}px ${fontFamily}`;
-    measureCtx.font = fontSpec;
-    const metrics = measureCtx.measureText(text);
+    glyphCanvas.width = drawW;
+    glyphCanvas.height = drawH;
+    glyphCtx.clearRect(0, 0, drawW, drawH);
+    glyphCtx.imageSmoothingEnabled = useAA;
+    glyphCtx.font = fontSpec;
+    glyphCtx.fillStyle = '#ffffff';
+    glyphCtx.textBaseline = 'alphabetic';
+    glyphCtx.textAlign = 'left';
+    glyphCtx.fillText(ch, pad, pad + ascent);
 
-    const ascent = Math.ceil(metrics.actualBoundingBoxAscent || fontSize * 0.8);
-    const descent = Math.ceil(metrics.actualBoundingBoxDescent || fontSize * 0.25);
-    const pad = Math.ceil(fontSize * 0.25) + 2;
-    const logicalW = Math.max(1, Math.ceil(metrics.width) + pad * 2);
-    const logicalH = Math.max(1, ascent + descent + pad * 2);
-
-    const canvas2d = document.createElement('canvas');
-    canvas2d.width = logicalW;
-    canvas2d.height = logicalH;
-
-    const ctx = canvas2d.getContext('2d');
-    ctx.imageSmoothingEnabled = useAA;
-    ctx.font = fontSpec;
-    ctx.fillStyle = cssColor;
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.fillText(text, pad, pad + ascent);
-
-    let region = packSourceIntoAtlas(canvas2d, logicalW, logicalH);
+    // Do NOT extrude edges for glyphs so transparent 1px border isolates adjacent characters
+    const region = packSourceIntoAtlas(glyphCanvas, drawW, drawH, false);
     if (!region) {
-      resetAndRepackAtlas();
-      region = packSourceIntoAtlas(canvas2d, logicalW, logicalH);
+      atlasNeedsResetNextFrame = true;
+      const fallback = { region: whiteUV, advance, w: 0, h: 0 };
+      glyphSet.glyphs.set(ch, fallback);
+      return fallback;
     }
 
-    const entry = { region, pad, w: logicalW, h: logicalH };
-    textAtlasCache.set(cacheKey, entry);
+    const entry = { region, advance, w: drawW, h: drawH };
+    glyphSet.glyphs.set(ch, entry);
     return entry;
+  }
+
+  function getFontGlyphSet(fontFamily, requestedSize, useAA) {
+    // Quantize baked size for smooth scaling without flooding the atlas on animated sizes
+    const bakedSize = requestedSize <= 96
+      ? Math.max(1, Math.round(requestedSize))
+      : Math.min(256, Math.round(requestedSize / 4) * 4);
+
+    const key = `${fontFamily}|${bakedSize}|${useAA ? 1 : 0}`;
+    let glyphSet = fontGlyphAtlases.get(key);
+    if (glyphSet) return glyphSet;
+
+    const fontSpec = `${bakedSize}px ${fontFamily}`;
+    glyphCtx.font = fontSpec;
+    const refMetrics = glyphCtx.measureText('MgÁy|0123456789');
+    const ascent = Math.ceil(refMetrics.actualBoundingBoxAscent || bakedSize * 0.8);
+    const descent = Math.ceil(refMetrics.actualBoundingBoxDescent || bakedSize * 0.25);
+    const pad = 2;
+
+    glyphSet = {
+      fontSpec,
+      bakedSize,
+      useAA,
+      ascent,
+      descent,
+      pad,
+      glyphs: new Map()
+    };
+    fontGlyphAtlases.set(key, glyphSet);
+
+    // Pre-bake printable ASCII (32..126) once so in-game text never triggers GPU uploads
+    for (let code = 32; code <= 126; code++) {
+      bakeSingleGlyph(glyphSet, String.fromCharCode(code));
+    }
+
+    return glyphSet;
   }
 
   // ---------------------------------------------------------------------------
@@ -879,11 +1025,14 @@
   });
 
   registerLuaFn('cls', (LState) => {
-    const [r, g, b] = parseColorRGBA(LState, 1, 0x1a1b26);
-    clearR = r / 255;
-    clearG = g / 255;
-    clearB = b / 255;
+    parseClearRGB(LState, 1, 0x1a1b26);
     currentQuads = 0;
+
+    // Safe point to compact atlas between frames before any quads are emitted
+    if (atlasNeedsResetNextFrame) {
+      resetAndRepackAtlas();
+      prevWords = 0;
+    }
     return 0;
   });
 
@@ -892,7 +1041,7 @@
     const x = lua.lua_tonumber(LState, 1);
     const y = lua.lua_tonumber(LState, 2);
     const radius = lua.lua_tonumber(LState, 3);
-    const [r, g, b, a] = parseColorRGBA(LState, 4, 0xffffff);
+    const rgba = parseColorPacked(LState, 4, 0xffffff);
     const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
     const lw = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 1;
 
@@ -908,8 +1057,8 @@
       cx + extent, cy + extent,
       cx - extent, cy + extent,
       halfW, 0, halfW, 0,
-      0, 0, 1, 1,
-      r, g, b, a,
+      0, 0xffffffff,
+      rgba,
       -extent, -extent, extent, extent,
       aa ? 3 : 5, radius
     );
@@ -920,7 +1069,7 @@
     const x = lua.lua_tonumber(LState, 1);
     const y = lua.lua_tonumber(LState, 2);
     const radius = lua.lua_tonumber(LState, 3);
-    const [r, g, b, a] = parseColorRGBA(LState, 4, 0xffffff);
+    const rgba = parseColorPacked(LState, 4, 0xffffff);
     const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
 
     const pad = aa ? 1.5 : 0.5;
@@ -934,8 +1083,8 @@
       cx + extent, cy + extent,
       cx - extent, cy + extent,
       0, 0, 0, 0,
-      0, 0, 1, 1,
-      r, g, b, a,
+      0, 0xffffffff,
+      rgba,
       -extent, -extent, extent, extent,
       aa ? 2 : 4, radius
     );
@@ -947,14 +1096,14 @@
     const y = lua.lua_tonumber(LState, 2);
     const w = lua.lua_tonumber(LState, 3);
     const h = lua.lua_tonumber(LState, 4);
-    const [r, g, b, a] = parseColorRGBA(LState, 5, 0xffffff);
+    const rgba = parseColorPacked(LState, 5, 0xffffff);
     const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
     const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
 
-    emitSolidRect(x, y, w, lw, r, g, b, a, aa);
-    emitSolidRect(x, y + h - lw, w, lw, r, g, b, a, aa);
-    emitSolidRect(x, y + lw, lw, Math.max(0, h - lw * 2), r, g, b, a, aa);
-    emitSolidRect(x + w - lw, y + lw, lw, Math.max(0, h - lw * 2), r, g, b, a, aa);
+    emitSolidRect(x, y, w, lw, rgba, aa);
+    emitSolidRect(x, y + h - lw, w, lw, rgba, aa);
+    emitSolidRect(x, y + lw, lw, Math.max(0, h - lw * 2), rgba, aa);
+    emitSolidRect(x + w - lw, y + lw, lw, Math.max(0, h - lw * 2), rgba, aa);
     return 0;
   });
 
@@ -963,10 +1112,10 @@
     const y = lua.lua_tonumber(LState, 2);
     const w = lua.lua_tonumber(LState, 3);
     const h = lua.lua_tonumber(LState, 4);
-    const [r, g, b, a] = parseColorRGBA(LState, 5, 0xffffff);
+    const rgba = parseColorPacked(LState, 5, 0xffffff);
     const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
 
-    emitSolidRect(x, y, w, h, r, g, b, a, aa);
+    emitSolidRect(x, y, w, h, rgba, aa);
     return 0;
   });
 
@@ -975,12 +1124,12 @@
     const y1 = lua.lua_tonumber(LState, 2);
     const x2 = lua.lua_tonumber(LState, 3);
     const y2 = lua.lua_tonumber(LState, 4);
-    const [r, g, b, a] = parseColorRGBA(LState, 5, 0xffffff);
+    const rgba = parseColorPacked(LState, 5, 0xffffff);
     const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
     const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
 
     if (!aa) {
-      emitPixelBresenhamLine(x1, y1, x2, y2, r, g, b, a, lw);
+      emitPixelBresenhamLine(x1, y1, x2, y2, rgba, lw);
       return 0;
     }
 
@@ -1007,8 +1156,8 @@
       mx + tx * extL + nx * extW, my + ty * extL + ny * extW,
       mx - tx * extL + nx * extW, my - ty * extL + ny * extW,
       halfLen, halfW, halfLen, halfW,
-      0, 0, 1, 1,
-      r, g, b, a,
+      0, 0xffffffff,
+      rgba,
       -extL, -extW, extL, extW,
       6, 0
     );
@@ -1027,10 +1176,10 @@
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        let region = packSourceIntoAtlas(img, img.width, img.height);
+        let region = packSourceIntoAtlas(img, img.width, img.height, true);
         if (!region) {
           resetAndRepackAtlas();
-          region = packSourceIntoAtlas(img, img.width, img.height);
+          region = packSourceIntoAtlas(img, img.width, img.height, true);
         }
         spriteCache.set(id, { img, filter, region });
         resolve();
@@ -1045,6 +1194,9 @@
 
   registerLuaFn('spr', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
+    const entry = spriteCache.get(id);
+    if (!entry || !entry.region) return 0;
+
     const x = lua.lua_tonumber(LState, 2);
     const y = lua.lua_tonumber(LState, 3);
     const sx = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 1;
@@ -1054,11 +1206,8 @@
       ? to_jsstring(lua.lua_tostring(LState, 7))
       : null;
 
-    const entry = spriteCache.get(id);
-    if (!entry || !entry.region) return 0;
-
     const reg = entry.region;
-    const useLinear = (filterOverride || entry.filter) !== 'nearest';
+    const modeX = (filterOverride || entry.filter) !== 'nearest' ? 1 : 0;
     const hw = reg.w * sx * 0.5;
     const hh = reg.h * sy * 0.5;
 
@@ -1069,10 +1218,10 @@
         x + hw, y + hh,
         x - hw, y + hh,
         reg.u0, reg.v0, reg.u1, reg.v1,
-        reg.minU, reg.minV, reg.maxU, reg.maxV,
-        255, 255, 255, 255,
+        reg.uvMinPacked, reg.uvMaxPacked,
+        WHITE_RGBA,
         0, 0, 1, 1,
-        useLinear ? 1 : 0, 0
+        modeX, 0
       );
     } else {
       const cos = Math.cos(rot);
@@ -1089,16 +1238,16 @@
       pushQuad(
         x0, y0, x1, y1, x2, y2, x3, y3,
         reg.u0, reg.v0, reg.u1, reg.v1,
-        reg.minU, reg.minV, reg.maxU, reg.maxV,
-        255, 255, 255, 255,
+        reg.uvMinPacked, reg.uvMaxPacked,
+        WHITE_RGBA,
         0, 0, 1, 1,
-        useLinear ? 1 : 0, 0
+        modeX, 0
       );
     }
     return 0;
   });
 
-  // --- Custom Fonts & Text Drawing ---
+  // --- Custom Fonts & Glyph-Atlas Text Drawing ---
   registerLuaFn('load_font', (LState) => {
     const id = to_jsstring(lua.lua_tostring(LState, 1));
     const url = to_jsstring(lua.lua_tostring(LState, 2));
@@ -1126,9 +1275,7 @@
     const y = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3) ? lua.lua_tonumber(LState, 3) : 0;
     const rawSize = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 16;
     const size = Math.max(1, Number(rawSize) || 16);
-
-    const [r, g, b, a] = parseColorRGBA(LState, 5, 0xffffff);
-    const cssColor = `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+    const rgba = parseColorPacked(LState, 5, 0xffffff);
 
     const fontArg = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6)
       ? to_jsstring(lua.lua_tostring(LState, 6))
@@ -1153,22 +1300,47 @@
       useAA = aaArg;
     }
 
-    const entry = getTextAtlasEntry(text, fontFamily, size, cssColor, useAA);
-    const reg = entry.region;
-    const drawX = (useAA ? x : Math.round(x)) - entry.pad;
-    const drawY = (useAA ? y : Math.round(y)) - entry.pad;
+    const glyphSet = getFontGlyphSet(fontFamily, size, useAA);
+    const scale = size / glyphSet.bakedSize;
+    const modeX = useAA ? 1 : 0;
+    const padScaled = glyphSet.pad * scale;
 
-    pushQuad(
-      drawX, drawY,
-      drawX + entry.w, drawY,
-      drawX + entry.w, drawY + entry.h,
-      drawX, drawY + entry.h,
-      reg.u0, reg.v0, reg.u1, reg.v1,
-      reg.minU, reg.minV, reg.maxU, reg.maxV,
-      255, 255, 255, 255,
-      0, 0, 1, 1,
-      useAA ? 1 : 0, 0
-    );
+    let cursorX = useAA ? x : Math.round(x);
+    const drawY = (useAA ? y : Math.round(y)) - padScaled;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '\n') {
+        cursorX = useAA ? x : Math.round(x);
+        continue;
+      }
+
+      let gInfo = glyphSet.glyphs.get(ch);
+      if (!gInfo) {
+        gInfo = bakeSingleGlyph(glyphSet, ch);
+      }
+
+      if (gInfo.w > 0 && ch !== ' ') {
+        const reg = gInfo.region;
+        const gx0 = cursorX - padScaled;
+        const gx1 = gx0 + gInfo.w * scale;
+        const gy1 = drawY + gInfo.h * scale;
+
+        pushQuad(
+          gx0, drawY,
+          gx1, drawY,
+          gx1, gy1,
+          gx0, gy1,
+          reg.u0, reg.v0, reg.u1, reg.v1,
+          reg.uvMinPacked, reg.uvMaxPacked,
+          rgba,
+          0, 0, 1, 1,
+          modeX, 0
+        );
+      }
+
+      cursorX += gInfo.advance * scale;
+    }
 
     return 0;
   });
@@ -1218,9 +1390,18 @@
       source.connect(gainNode);
       gainNode.connect(pannerNode);
       pannerNode.connect(audioCtx.destination);
+      source.onended = () => {
+        source.disconnect();
+        gainNode.disconnect();
+        pannerNode.disconnect();
+      };
     } else {
       source.connect(gainNode);
       gainNode.connect(audioCtx.destination);
+      source.onended = () => {
+        source.disconnect();
+        gainNode.disconnect();
+      };
     }
 
     source.start(0);
@@ -1246,7 +1427,6 @@
     return 1;
   });
 
-  // Optional diagnostic: returns drawCalls, totalFrameBytes, diffUploadedBytes, quadCount
   registerLuaFn('gpu_stats', (LState) => {
     lua.lua_pushinteger(LState, statDrawCalls);
     lua.lua_pushinteger(LState, statTotalBytes);
@@ -1293,7 +1473,7 @@
       }
 
       callLuaHook('_init');
-      flushFrame(); // Display anything drawn during _init() while assets load
+      flushFrame();
       await Promise.all(pendingLoads);
 
       let lastTime = performance.now();
@@ -1303,7 +1483,7 @@
         if (!running) return;
         const elapsedMs = now - lastTime;
         lastTime = now;
-        const dt = elapsedMs / (1000 / 60); // 1.0 at 60 FPS (matches Pixi ticker delta)
+        const dt = elapsedMs / (1000 / 60); // 1.0 at 60 FPS
 
         try {
           callLuaHook('_update', dt);

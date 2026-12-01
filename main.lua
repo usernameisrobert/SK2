@@ -162,7 +162,7 @@ function _update(dt)
         end
     end
     blcount = blcount - 1
-    if (not blink) or (p.inv > 0) then
+    if (not blink) or (p.inv <= 0) then
         table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     end
     p.inv = p.inv - (1 * dt)

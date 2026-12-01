@@ -30,7 +30,7 @@ function _init()
 
     g = {}
 
-    blink
+    blink = false
 
     blcount = 6
 
@@ -140,8 +140,8 @@ function _update(dt)
         lastlmb = false
     end
     p.cool = p.cool - dt
-    if blcounter == 0 then
-        blcounter = 6
+    if blcount == 0 then
+        blcount = 6
         if blink then
             blink = false
         else

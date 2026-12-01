@@ -196,7 +196,7 @@ function _update(dt)
         else
             s[i].d = "R"
         end
-        if ((s[i].x  > p.x+70) and (s[i].x  < p.x-70)) and ((s[i].y  > p.y+70) and (s[i].y  < p.y-70)) then
+        if ((s[i].x  < p.x+70) and (s[i].x  > p.x-70)) and ((s[i].y  < p.y+70) and (s[i].y  > p.y-70)) then
             rectfill(0,0,60,60,0xff0000)
         end
     end

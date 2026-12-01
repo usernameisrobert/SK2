@@ -85,7 +85,7 @@ function _update(dt)
                 g[((i))+(math.floor(p.cx/80))] = {}
             end
             if not g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] then
-                if noise(((i))+(math.floor(p.cx/80)),((j))+(math.floor(p.cy/80)),0) > 0 then
+                if noise(((i))+(math.floor(p.cx/80))*0.999,((j))+(math.floor(p.cy/80))*0.999,0.1) > 0 then
                     g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="S"}
                 else
                     g[((i))+(math.floor(p.cx/80))][((j))+(math.floor(p.cy/80))] = {d=math.random(4)*(math.pi/2),t="G"}

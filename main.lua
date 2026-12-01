@@ -197,8 +197,8 @@ function _update(dt)
             s[i].d = "R"
         end
         if ((s[i].x  < p.x+70) and (s[i].x  > p.x-70)) and ((s[i].y  < p.y+70) and (s[i].y  > p.y-70)) then
-            p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
-            p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*16))
+            p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
+            p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
         end
     end
     spr("G",

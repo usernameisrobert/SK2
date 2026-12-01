@@ -260,7 +260,7 @@
   // 3. Dynamic Shelf-Packed WebGL Texture Atlas (Sprites + Text + Solid Pixel)
   // ---------------------------------------------------------------------------
   const maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
-  const ATLAS_SIZE = Math.min(2048, maxTexSize);
+  const ATLAS_SIZE = Math.min(4096, maxTexSize);
 
   const atlasTexture = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
@@ -386,7 +386,7 @@
   //    - Groups all draw calls into one flat typed buffer per frame
   //    - Uploads full buffer on frame 1, then ONLY sends changed word spans!
   // ---------------------------------------------------------------------------
-  // Vertex layout (48 bytes = 12 32-bit words per vertex):
+  // Vertex layout (52 bytes = 13 32-bit words per vertex):
   //   0: pos.x (f32)
   //   1: pos.y (f32)
   //   2: uv.x  (f32)
@@ -399,7 +399,7 @@
   //   9: local.x (f32)
   //  10: local.y (f32)
   //  11: mode.x (f32)
-  //  12: mode.y (f32) -> 13 words = 52 bytes per vertex
+  //  12: mode.y (f32)
   const WORDS_PER_VERTEX = 13;
   const BYTES_PER_VERTEX = WORDS_PER_VERTEX * 4;
   const VERTS_PER_QUAD = 6;
@@ -530,7 +530,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
 
     if (currentWords > 0) {
-      // Merge dirty ranges separated by <= 64 words (256 bytes) to minimize subData calls
+      // Merge dirty spans separated by <= 64 words (256 bytes) to minimize subData calls
       const MERGE_GAP_WORDS = 64;
       let i = 0;
       while (i < currentWords) {
@@ -540,22 +540,19 @@
         }
 
         const runStart = i;
+        let lastDirty = i;
         i++;
-        let cleanRun = 0;
+
         while (i < currentWords) {
           if (i >= prevWords || currU32[i] !== prevU32[i]) {
-            cleanRun = 0;
-          } else {
-            cleanRun++;
-            if (cleanRun > MERGE_GAP_WORDS) {
-              i -= cleanRun;
-              break;
-            }
+            lastDirty = i;
+          } else if (i - lastDirty > MERGE_GAP_WORDS) {
+            break;
           }
           i++;
         }
 
-        const runEnd = i;
+        const runEnd = lastDirty + 1;
         gl.bufferSubData(
           gl.ARRAY_BUFFER,
           runStart * 4,
@@ -563,6 +560,7 @@
         );
         prevU32.set(currU32.subarray(runStart, runEnd), runStart);
         uploadedBytes += (runEnd - runStart) * 4;
+        i = runEnd;
       }
     }
 

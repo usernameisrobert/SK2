@@ -71,7 +71,7 @@ end
 function _update(dt)
     dt = dt or 1
     if dt > 6 then dt = 6 end
-    table.insert(etx,{t=p.h,x=4,y=4,c=0xff0000,ol=true,s=32})
+    table.insert(etx,{t=p.h,x=16,y=16,c=0xff0000,ol=true,s=64})
     cls()
     if mustimer <= 0 and mustimer > -1 then
         snd("son1")
@@ -223,6 +223,7 @@ function _update(dt)
         if ((s[i].x  < p.x+70) and (s[i].x  > p.x-70)) and ((s[i].y  < p.y+70) and (s[i].y  > p.y-70)) then
             p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
             p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
+            p.h = p.h - 1
         end
     end
     spr("G",

@@ -65,7 +65,12 @@ function _init()
     load_snd("son1","./SKOST.mp3")
 
     for i = 1, 50 do
-        table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=3})
+        c=math.random(2)
+        if c==2 then
+            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=7, c=c})
+        else
+            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=3, c=c})
+        end
     end
 end
 

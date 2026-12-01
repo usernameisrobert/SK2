@@ -30,6 +30,10 @@ function _init()
 
     g = {}
 
+    blink
+
+    blcount = 6
+
     config = {
         friction = 0.8,
         speed = 0.3,
@@ -136,7 +140,18 @@ function _update(dt)
         lastlmb = false
     end
     p.cool = p.cool - dt
-    table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
+    if blcounter == 0 then
+        blcounter = 6
+        if blink then
+            blink = false
+        else
+            blink = true
+        end
+    end
+    blcounter = blcounter + 1
+    if not blink then
+        table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
+    end
     for i = 1, #s do
         ssx=s[i].x-p.cx -- so fucking close to sex
         ssy=s[i].y-p.cy -- SUSSYYYY

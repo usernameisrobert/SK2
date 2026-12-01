@@ -16,6 +16,7 @@ function _init()
         cx=0,
         cy=0,
         cool=0
+        h=4
     }
 
     mustimer = -1
@@ -193,6 +194,12 @@ function _update(dt)
         table.remove(e,mx)
     end
     for i = #etx, 1, -1 do
+        if etx[i].ol then
+            scrprint(etx[i].t,(etx[i].x)+(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,etx[i].x,(etx[i].y)+(etx[i].s*0.125),etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,(etx[i].x)-(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,etx[i].x,(etx[i].y)-(etx[i].s*0.125),etx[i].s,0x000000,"main")
+        end
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end

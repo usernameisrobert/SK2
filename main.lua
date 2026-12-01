@@ -239,7 +239,7 @@ function _update(dt)
         end
     end
     if p.h <= 0 then
-        rectfill(0,0,width(),height(),#ff0000)
+        rectfill(0,0,width(),height(),0xff0000)
     end
     spr("G",
     (p.x-p.cx)+(0-(math.cos(math.atan(((p.y-p.cy)+20)-mouse_y(), (p.x-p.cx)-mouse_x()))*60)), 

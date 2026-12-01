@@ -48,10 +48,8 @@
   });
   document.body.appendChild(app.view);
 
-  const gfx = new PIXI.Graphics();
   const displayLayer = new PIXI.Container();
   displayLayer.sortableChildren = true;
-  app.stage.addChild(gfx);
   app.stage.addChild(displayLayer);
 
   let virtualWidth = null;
@@ -175,11 +173,34 @@
 
   let drawOrderCounter = 0;
 
+  // Graphics batch pool (interleaved in displayLayer so shapes respect draw order)
+  const gfxPool = [];
+  let gfxPoolIndex = 0;
+  let activeGfx = null;
+
+  function getActiveGfx() {
+    if (!activeGfx) {
+      if (gfxPoolIndex < gfxPool.length) {
+        activeGfx = gfxPool[gfxPoolIndex];
+        activeGfx.clear();
+        activeGfx.visible = true;
+      } else {
+        activeGfx = new PIXI.Graphics();
+        displayLayer.addChild(activeGfx);
+        gfxPool.push(activeGfx);
+      }
+      activeGfx.zIndex = drawOrderCounter++;
+      gfxPoolIndex++;
+    }
+    return activeGfx;
+  }
+
   // Sprite pool (center-anchored)
   const spritePool = [];
   let spritePoolIndex = 0;
 
   function acquireSprite(texture) {
+    activeGfx = null;
     let sprObj;
     if (spritePoolIndex < spritePool.length) {
       sprObj = spritePool[spritePoolIndex];
@@ -205,6 +226,7 @@
   const measureCtx = measureCanvas.getContext('2d');
 
   function acquireTextSprite(texture) {
+    activeGfx = null;
     let sprObj;
     if (textSpritePoolIndex < textSpritePool.length) {
       sprObj = textSpritePool[textSpritePoolIndex];
@@ -278,6 +300,13 @@
 
   function resetFrameDisplayObjects() {
     drawOrderCounter = 0;
+    activeGfx = null;
+
+    for (let i = 0; i < gfxPool.length; i++) {
+      gfxPool[i].clear();
+      gfxPool[i].visible = false;
+    }
+    gfxPoolIndex = 0;
 
     for (let i = 0; i < spritePool.length; i++) {
       spritePool[i].visible = false;
@@ -306,12 +335,14 @@
   // 4. Drawing Helpers (AA & Crisp Pixel Algorithms)
   // ---------------------------------------------------------------------------
   function drawPixelRect(x, y, w, h, color) {
-    gfx.beginFill(color);
-    gfx.drawRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-    gfx.endFill();
+    const g = getActiveGfx();
+    g.beginFill(color);
+    g.drawRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    g.endFill();
   }
 
   function drawBresenhamLine(x0, y0, x1, y1, color, lw = 1) {
+    const g = getActiveGfx();
     x0 = Math.round(x0); y0 = Math.round(y0);
     x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0);
@@ -321,37 +352,38 @@
     let err = dx - dy;
     const half = Math.floor(lw / 2);
 
-    gfx.beginFill(color);
+    g.beginFill(color);
     while (true) {
-      gfx.drawRect(x0 - half, y0 - half, lw, lw);
+      g.drawRect(x0 - half, y0 - half, lw, lw);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 > -dy) { err -= dy; x0 += sx; }
       if (e2 < dx) { err += dx; y0 += sy; }
     }
-    gfx.endFill();
+    g.endFill();
   }
 
   function drawMidpointCircle(cx, cy, r, color, filled, lw = 1) {
+    const g = getActiveGfx();
     cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
-    gfx.beginFill(color);
+    g.beginFill(color);
     if (filled) {
       for (let dy = -r; dy <= r; dy++) {
         const dx = Math.floor(Math.sqrt(r * r - dy * dy));
-        gfx.drawRect(cx - dx, cy + dy, dx * 2 + 1, 1);
+        g.drawRect(cx - dx, cy + dy, dx * 2 + 1, 1);
       }
     } else {
       let x = r, y = 0, err = 0;
       const half = Math.floor(lw / 2);
       while (x >= y) {
-        gfx.drawRect(cx + x - half, cy + y - half, lw, lw);
-        gfx.drawRect(cx + y - half, cy + x - half, lw, lw);
-        gfx.drawRect(cx - y - half, cy + x - half, lw, lw);
-        gfx.drawRect(cx - x - half, cy + y - half, lw, lw);
-        gfx.drawRect(cx - x - half, cy - y - half, lw, lw);
-        gfx.drawRect(cx - y - half, cy - x - half, lw, lw);
-        gfx.drawRect(cx + y - half, cy - x - half, lw, lw);
-        gfx.drawRect(cx + x - half, cy - y - half, lw, lw);
+        g.drawRect(cx + x - half, cy + y - half, lw, lw);
+        g.drawRect(cx + y - half, cy + x - half, lw, lw);
+        g.drawRect(cx - y - half, cy + x - half, lw, lw);
+        g.drawRect(cx - x - half, cy + y - half, lw, lw);
+        g.drawRect(cx - x - half, cy - y - half, lw, lw);
+        g.drawRect(cx - y - half, cy - x - half, lw, lw);
+        g.drawRect(cx + y - half, cy - x - half, lw, lw);
+        g.drawRect(cx + x - half, cy - y - half, lw, lw);
         y += 1;
         err += 1 + 2 * y;
         if (2 * (err - x) + 1 > 0) {
@@ -360,7 +392,7 @@
         }
       }
     }
-    gfx.endFill();
+    g.endFill();
   }
 
   // ---------------------------------------------------------------------------
@@ -467,7 +499,6 @@
       ? lua.lua_tointeger(LState, 1)
       : 0x1a1b26;
     app.renderer.background.color = color;
-    gfx.clear();
     resetFrameDisplayObjects();
     return 0;
   });
@@ -482,9 +513,10 @@
     const lw = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 1;
 
     if (aa) {
-      gfx.lineStyle(lw, color, 1);
-      gfx.drawCircle(x, y, r);
-      gfx.lineStyle(0);
+      const g = getActiveGfx();
+      g.lineStyle(lw, color, 1);
+      g.drawCircle(x, y, r);
+      g.lineStyle(0);
     } else {
       drawMidpointCircle(x, y, r, color, false, lw);
     }
@@ -499,9 +531,10 @@
     const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
 
     if (aa) {
-      gfx.beginFill(color);
-      gfx.drawCircle(x, y, r);
-      gfx.endFill();
+      const g = getActiveGfx();
+      g.beginFill(color);
+      g.drawCircle(x, y, r);
+      g.endFill();
     } else {
       drawMidpointCircle(x, y, r, color, true);
     }
@@ -518,9 +551,10 @@
     const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
 
     if (aa) {
-      gfx.lineStyle(lw, color, 1);
-      gfx.drawRect(x, y, w, h);
-      gfx.lineStyle(0);
+      const g = getActiveGfx();
+      g.lineStyle(lw, color, 1);
+      g.drawRect(x, y, w, h);
+      g.lineStyle(0);
     } else {
       drawPixelRect(x, y, w, lw, color);
       drawPixelRect(x, y + h - lw, w, lw, color);
@@ -539,9 +573,10 @@
     const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
 
     if (aa) {
-      gfx.beginFill(color);
-      gfx.drawRect(x, y, w, h);
-      gfx.endFill();
+      const g = getActiveGfx();
+      g.beginFill(color);
+      g.drawRect(x, y, w, h);
+      g.endFill();
     } else {
       drawPixelRect(x, y, w, h, color);
     }
@@ -558,10 +593,11 @@
     const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
 
     if (aa) {
-      gfx.lineStyle(lw, color, 1);
-      gfx.moveTo(x1, y1);
-      gfx.lineTo(x2, y2);
-      gfx.lineStyle(0);
+      const g = getActiveGfx();
+      g.lineStyle(lw, color, 1);
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.lineStyle(0);
     } else {
       drawBresenhamLine(x1, y1, x2, y2, color, lw);
     }

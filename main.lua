@@ -194,7 +194,7 @@ function _update(dt)
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
-    if math.random() < (1 - ((1 - (1/80)) ^ dt)) then
+    if math.random() < (1 - ((1 - (1/80)) ^ dt)) and #s < 100 then
         d=math.random()*(math.pi*2)
         table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)

@@ -15,7 +15,7 @@ function _init()
         d="M",
         cx=0,
         cy=0,
-        cool=0
+        cool=0,
         h=4
     }
 

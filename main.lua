@@ -48,6 +48,10 @@ function _init()
     load_spr("GD","./GreenD.png","nearest")
     load_spr("GL","./GreenL.png","nearest")
     load_spr("GR","./GreenR.png","nearest")
+    load_spr("BU","./BlueU.png","nearest")
+    load_spr("BD","./BlueD.png","nearest")
+    load_spr("BL","./BlueL.png","nearest")
+    load_spr("BR","./BlueR.png","nearest")
     load_spr("RU","./RockU.png","nearest")
     load_spr("RD","./RockD.png","nearest")
     load_spr("RL","./RockL.png","nearest")
@@ -170,7 +174,11 @@ function _update(dt)
         ssx=s[i].x-p.cx -- so fucking close to sex
         ssy=s[i].y-p.cy -- SUSSYYYY
         if not (ssx < -40 or ssx > width()+40 or ssy < -40 or ssy > height()+80) then
-            table.insert(e, {x=ssx,y=ssy,s="G" .. s[i].d,d=0})
+            if s[i].c == 2 then
+                table.insert(e, {x=ssx,y=ssy,s="B" .. s[i].d,d=0})
+            else
+                table.insert(e, {x=ssx,y=ssy,s="G" .. s[i].d,d=0})
+            end
             table.insert(etx, {x=ssx,y=(ssy)-60,s=16,c=0xffffff,t=s[i].h})
         end
     end
@@ -216,12 +224,22 @@ function _update(dt)
     end
     if math.random() < (1 - ((1 - (1/80)) ^ dt)) and #s < 100 then
         d=math.random()*(math.pi*2)
-        table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3})
+        c=math.random(2)
+        if c==2 then
+            table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=7, c=c})
+        else
+            table.insert(s, {x=p.x+math.sin(d)*3000, y=p.y+math.cos(d)*3000, d="D", h=3, c=c})
+        end
     end -- fine one comment for you pookie (im talking about absolutely aaden btw)
     for i = 1, #s do
         slimedir = math.atan(s[i].y-p.y, s[i].x-p.x)
-        s[i].x = s[i].x - math.cos(slimedir) * dt
-        s[i].y = s[i].y - math.sin(slimedir) * dt
+        if s[i].c == 2 then
+            s[i].x = s[i].x - math.cos(slimedir) * dt * 1.5
+            s[i].y = s[i].y - math.sin(slimedir) * dt * 1.5
+        else
+            s[i].x = s[i].x - math.cos(slimedir) * dt
+            s[i].y = s[i].y - math.sin(slimedir) * dt
+        end
         if math.deg(slimedir) < 45 and math.deg(slimedir) > -45 then
             s[i].d = "L"
         elseif math.deg(slimedir) < 135 and math.deg(slimedir) > 45 then

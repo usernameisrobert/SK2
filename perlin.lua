@@ -1,136 +1,77 @@
---[[
-    Implemented as described here:
-    http://flafla2.github.io/2014/08/09/perlinnoise.html
-
-    Updated for modern Lua (5.3 / 5.4).
-]]
-
 local floor = math.floor
 
-local M = {}
-M.p = {}
-
--- Hash lookup table as defined by Ken Perlin:
--- a shuffled array of all integers from 0 to 255 inclusive.
-local permutation = {
-    151, 160, 137,  91,  90,  15, 131,  13, 201,  95,  96,  53, 194, 233,   7, 225,
-    140,  36, 103,  30,  69, 142,   8,  99,  37, 240,  21,  10,  23, 190,   6, 148,
-    247, 120, 234,  75,   0,  26, 197,  62,  94, 252, 219, 203, 117,  35,  11,  32,
-     57, 177,  33,  88, 237, 149,  56,  87, 174,  20, 125, 136, 171, 168,  68, 175,
-     74, 165,  71, 134, 139,  48,  27, 166,  77, 146, 158, 231,  83, 111, 229, 122,
-     60, 211, 133, 230, 220, 105,  92,  41,  55,  46, 245,  40, 244, 102, 143,  54,
-     65,  25,  63, 161,   1, 216,  80,  73, 209,  76, 132, 187, 208,  89,  18, 169,
-    200, 196, 135, 130, 116, 188, 159,  86, 164, 100, 109, 198, 173, 186,   3,  64,
-     52, 217, 226, 250, 124, 123,   5, 202,  38, 147, 118, 126, 255,  82,  85, 212,
-    207, 206,  59, 227,  47,  16,  58,  17, 182, 189,  28,  42, 223, 183, 170, 213,
-    119, 248, 152,   2,  44, 154, 163,  70, 221, 153, 101, 155, 167,  43, 172,   9,
-    129,  22,  39, 253,  19,  98, 108, 110,  79, 113, 224, 232, 178, 185, 112, 104,
-    218, 246,  97, 228, 251,  34, 242, 193, 238, 210, 144,  12, 191, 179, 162, 241,
-     81,  51, 145, 235, 249,  14, 239, 107,  49, 192, 214,  31, 181, 199, 106, 157,
-    184,  84, 204, 176, 115, 121,  50,  45, 127,   4, 150, 254, 138, 236, 205,  93,
-    222, 114,  67,  29,  24,  72, 243, 141, 128, 195,  78,  66, 215,  61, 156, 180,
+-- Ken Perlin's standard 256-entry permutation table
+local base_perm = {
+  151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,
+  190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,20,
+  125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,
+  105,92,41,55,46,245,40,244,102,145,51,222,104,184,83,196,138,211,200,72,34,43,119,173,205,155,143,
+  108,86,232,151,11,246,120,141,113,178,10,23,206,123,196,25,165,241,138,211,141,232,123,19,25,174,
+  218,52,84,222,200,101,120,189,249,23,208,162,188,202,128,113,242,22,59,183,47,226,31,208,39,147,
+  216,136,213,147,237,17,182,167,165,238,248,73,219,79,109,29,95,116,34,28,77,45,156,248,226,245,121,
+  66,214,193,204,222,92,147,124,95,216,47,106,158,181,244,60,251,226,22,127,23,198,249,201,5,27,44,
+  17,252,1,81,222,117,138,149,67,85,125,79,202,189,69,242,23,212,82,19,123,239,7,128,168,156,48,21
 }
 
--- Repeat the permutation table to avoid out-of-bounds wrapping on lookup.
-for i = 0, 255 do
-    local val = permutation[i + 1]
-    M.p[i] = val
-    M.p[i + 256] = val
+-- Duplicate table to avoid wrap-around checks during lattice lookups
+local perm = {}
+for i = 0, 511 do
+  perm[i] = base_perm[(i % 256) + 1]
 end
 
--- Smoothstep-like quintic fade curve: 6t^5 - 15t^4 + 10t^3
 local function fade(t)
-    return t * t * t * (t * (t * 6 - 15) + 10)
+  return t * t * t * (t * (t * 6 - 15) + 10)
 end
 
--- Linear interpolation
 local function lerp(t, a, b)
-    return a + t * (b - a)
+  return a + t * (b - a)
 end
 
-M.fade = fade
-M.lerp = lerp
-
--- Dot product between gradient vector and distance vector from cube corner.
-local dot_product = {
-    [0x0] = function(x, y, _) return  x + y end,
-    [0x1] = function(x, y, _) return -x + y end,
-    [0x2] = function(x, y, _) return  x - y end,
-    [0x3] = function(x, y, _) return -x - y end,
-    [0x4] = function(x, _, z) return  x + z end,
-    [0x5] = function(x, _, z) return -x + z end,
-    [0x6] = function(x, _, z) return  x - z end,
-    [0x7] = function(x, _, z) return -x - z end,
-    [0x8] = function(x, y, z) return  y + z end,
-    [0x9] = function(x, y, z) return -y + z end,
-    [0xA] = function(x, y, z) return  y - z end,
-    [0xB] = function(x, y, z) return -y - z end,
-    [0xC] = function(x, y, _) return  y + x end,
-    [0xD] = function(x, y, _) return -y + x end,
-    [0xE] = function(x, y, _) return  y - x end,
-    [0xF] = function(x, y, _) return -y - x end,
-}
-
-M.dot_product = dot_product
-
+-- Dot product with one of 12 cube-edge gradient directions
 local function grad(hash, x, y, z)
-    return dot_product[hash & 0xF](x, y, z)
+  local h = hash % 16
+  local u = h < 8 and x or y
+  local v = h < 4 and y or ((h == 12 or h == 14) and x or z)
+  return ((h % 2) == 0 and u or -u) + (((h % 4) < 2) and v or -v)
 end
 
-function M:grad(hash, x, y, z)
-    return grad(hash, x, y, z)
+--- Returns Perlin noise in [-1, 1] for 3D coordinates (x, y, z).
+return function(x, y, z)
+  x = x or 0
+  y = y or 0
+  z = z or 0
+
+  local xi = floor(x) % 256
+  local yi = floor(y) % 256
+  local zi = floor(z) % 256
+
+  local xf = x - floor(x)
+  local yf = y - floor(y)
+  local zf = z - floor(z)
+
+  local u = fade(xf)
+  local v = fade(yf)
+  local w = fade(zf)
+
+  local a  = perm[xi] + yi
+  local aa = perm[a] + zi
+  local ab = perm[a + 1] + zi
+  local b  = perm[xi + 1] + yi
+  local ba = perm[b] + zi
+  local bb = perm[b + 1] + zi
+
+  local x1 = lerp(u, grad(perm[aa],     xf,     yf,     zf),
+                     grad(perm[ba],     xf - 1, yf,     zf))
+  local x2 = lerp(u, grad(perm[ab],     xf,     yf - 1, zf),
+                     grad(perm[bb],     xf - 1, yf - 1, zf))
+  local y1 = lerp(v, x1, x2)
+
+  local x3 = lerp(u, grad(perm[aa + 1], xf,     yf,     zf - 1),
+                     grad(perm[ba + 1], xf - 1, yf,     zf - 1))
+  local x4 = lerp(u, grad(perm[ab + 1], xf,     yf - 1, zf - 1),
+                     grad(perm[bb + 1], xf - 1, yf - 1, zf - 1))
+  local y2 = lerp(v, x3, x4)
+
+  -- Standard 3D Perlin output stays within [-1, 1]
+  return lerp(w, y1, y2)
 end
-
--- Returns noise value in [-1, 1] (approximately).
-function M:noise(x, y, z)
-    y = y or 0
-    z = z or 0
-
-    local fx = floor(x)
-    local fy = floor(y)
-    local fz = floor(z)
-
-    -- Unit cube coordinates wrapped to [0, 255]
-    local xi = fx & 255
-    local yi = fy & 255
-    local zi = fz & 255
-
-    -- Relative position inside the unit cube [0, 1)
-    x = x - fx
-    y = y - fy
-    z = z - fz
-
-    local u = fade(x)
-    local v = fade(y)
-    local w = fade(z)
-
-    local p = self.p
-    local A   = p[xi]     + yi
-    local AA  = p[A]      + zi
-    local AB  = p[A + 1]  + zi
-    local AAA = p[AA]
-    local ABA = p[AB]
-    local AAB = p[AA + 1]
-    local ABB = p[AB + 1]
-
-    local B   = p[xi + 1] + yi
-    local BA  = p[B]      + zi
-    local BB  = p[B + 1]  + zi
-    local BAA = p[BA]
-    local BBA = p[BB]
-    local BAB = p[BA + 1]
-    local BBB = p[BB + 1]
-
-    return lerp(w,
-        lerp(v,
-            lerp(u, grad(AAA, x,     y,     z), grad(BAA, x - 1, y,     z)),
-            lerp(u, grad(ABA, x,     y - 1, z), grad(BBA, x - 1, y - 1, z))
-        ),
-        lerp(v,
-            lerp(u, grad(AAB, x,     y,     z - 1), grad(BAB, x - 1, y,     z - 1)),
-            lerp(u, grad(ABB, x,     y - 1, z - 1), grad(BBB, x - 1, y - 1, z - 1))
-        )
-    )
-end
-
-return M

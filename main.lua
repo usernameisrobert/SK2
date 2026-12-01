@@ -77,7 +77,7 @@ function _update(dt)
     else
         tempblink = "false"
     end
-    table.insert(etx,{t="position = "..p.x..", "..p.y,x=16,y=80,c=0xffffff,ol=true,s=32})
+    table.insert(etx,{t="position = "..floor(p.x)..", "..floor(p.y),x=16,y=80,c=0xffffff,ol=true,s=32})
     table.insert(etx,{t="slimes count = "..#s,x=16,y=120,c=0xffffff,ol=true,s=32})
     table.insert(etx,{t="blink = "..tempblink,x=16,y=180,c=0xffffff,ol=true,s=32})
     table.insert(etx,{t="blcount = "..blcount,x=16,y=220,c=0xffffff,ol=true,s=32})

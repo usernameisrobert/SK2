@@ -1,3 +1,5 @@
+import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/+esm';
+
 (async function () {
   function getErrorOverlay() {
     let el = document.getElementById('error-overlay');
@@ -277,7 +279,7 @@
   initShaderProgram();
 
   // ---------------------------------------------------------------------------
-  // 3. Shelf-Packed Texture Atlas + Font Glyph Cache (Zero Mid-Frame Wipes)
+  // 3. Shelf-Packed Texture Atlas + Font Glyph Cache + Dual Handle/Name Tables
   // ---------------------------------------------------------------------------
   const maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
   const ATLAS_SIZE = Math.min(4096, maxTexSize);
@@ -289,8 +291,16 @@
   let atlasNeedsResetNextFrame = false;
   let whiteUV = null;
 
-  const spriteCache = new Map();    // id -> { img, filter, region }
-  const fontCache = new Map();      // id -> { family, aa }
+  // Integer handle tables (O(1) array indexing) + string ID maps (backwards compatible)
+  const spriteByHandle = [null];
+  const spriteByName = new Map();
+
+  const fontByHandle = [null];
+  const fontByName = new Map();
+
+  const soundByHandle = [null];
+  const soundByName = new Map();
+
   const fontGlyphAtlases = new Map(); // `${fontFamily}|${bakedSize}|${useAA}` -> glyphSet
 
   const stagingCanvas = document.createElement('canvas');
@@ -399,15 +409,18 @@
     whiteUV = packSourceIntoAtlas(whiteCanvas, 2, 2, true);
 
     // Repack all persistent sprites
-    for (const entry of spriteCache.values()) {
-      entry.region = packSourceIntoAtlas(entry.img, entry.img.width, entry.img.height, true);
+    for (let i = 1; i < spriteByHandle.length; i++) {
+      const entry = spriteByHandle[i];
+      if (entry && entry.img) {
+        entry.region = packSourceIntoAtlas(entry.img, entry.img.width, entry.img.height, true);
+      }
     }
   }
 
   resetAndRepackAtlas();
 
   // ---------------------------------------------------------------------------
-  // 4. Compact 48-Byte Indexed Vertex Streamer + Delta-Diff GPU Uploader
+  // 4. Compact 48-Byte Indexed Vertex Streamer + Retained Draw Batches + Diff Upload
   // ---------------------------------------------------------------------------
   // Vertex layout (48 bytes = 12 32-bit words per vertex, 4 vertices per quad):
   //   0: pos.x (f32)
@@ -421,7 +434,7 @@
   //   8: local.y (f32)
   //   9: mode.x (f32)
   //  10: mode.y (f32)
-  //  11: reserved/pad (u32 = 0 for clean 16-byte GPU cache alignment)
+  //  11: reserved/pad (u32 = 0 for 16-byte GPU cache alignment)
   const WORDS_PER_VERTEX = 12;
   const BYTES_PER_VERTEX = WORDS_PER_VERTEX * 4;
   const VERTS_PER_QUAD = 4;
@@ -435,6 +448,10 @@
 
   let prevArrayBuf = new ArrayBuffer(capacityQuads * WORDS_PER_QUAD * 4);
   let prevU32 = new Uint32Array(prevArrayBuf);
+
+  // Retained draw batches (static tilemaps, UI panels, etc.)
+  const batchByHandle = [null];
+  let activeBatch = null; // { handle, capacityQuads, buf, f32, u32, quadCount }
 
   let vbo = gl.createBuffer();
   let ibo = gl.createBuffer();
@@ -537,6 +554,18 @@
     prevWords = 0;
   }
 
+  function ensureBatchCapacity(batch, neededQuads) {
+    if (neededQuads <= batch.capacityQuads) return;
+    while (batch.capacityQuads < neededQuads) {
+      batch.capacityQuads *= 2;
+    }
+    const nextBuf = new ArrayBuffer(batch.capacityQuads * WORDS_PER_QUAD * 4);
+    new Uint32Array(nextBuf).set(batch.u32.subarray(0, batch.quadCount * WORDS_PER_QUAD));
+    batch.buf = nextBuf;
+    batch.f32 = new Float32Array(nextBuf);
+    batch.u32 = new Uint32Array(nextBuf);
+  }
+
   function pushQuad(
     x0, y0, x1, y1, x2, y2, x3, y3,
     u0, v0, u1, v1,
@@ -545,14 +574,27 @@
     lx0, ly0, lx1, ly1,
     modeX, modeY
   ) {
-    if (currentQuads >= capacityQuads) {
-      ensureQuadCapacity(currentQuads + 1);
-    }
-    const w = currentQuads * WORDS_PER_QUAD;
-    currentQuads++;
+    let f32;
+    let u32;
+    let w;
 
-    const f32 = currF32;
-    const u32 = currU32;
+    if (activeBatch !== null) {
+      if (activeBatch.quadCount >= activeBatch.capacityQuads) {
+        ensureBatchCapacity(activeBatch, activeBatch.quadCount + 1);
+      }
+      w = activeBatch.quadCount * WORDS_PER_QUAD;
+      activeBatch.quadCount++;
+      f32 = activeBatch.f32;
+      u32 = activeBatch.u32;
+    } else {
+      if (currentQuads >= capacityQuads) {
+        ensureQuadCapacity(currentQuads + 1);
+      }
+      w = currentQuads * WORDS_PER_QUAD;
+      currentQuads++;
+      f32 = currF32;
+      u32 = currU32;
+    }
 
     // Vertex 0: Top-Left
     f32[w] = x0;
@@ -612,6 +654,7 @@
   }
 
   function flushFrame() {
+    activeBatch = null;
     const currentWords = currentQuads * WORDS_PER_QUAD;
     let uploadedBytes = 0;
 
@@ -766,7 +809,6 @@
   // 6. Web Audio API Setup & Glyph Atlas Font Renderer
   // ---------------------------------------------------------------------------
   const pendingLoads = [];
-  const soundCache = new Map(); // id -> AudioBuffer
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const audioCtx = new AudioCtx();
@@ -782,28 +824,29 @@
   const WHITE_RGBA = 0xffffffff;
 
   function packRGBA(r, g, b, a) {
-    return ((a & 0xff) << 24) | ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff);
+    return (((a & 0xff) << 24) | ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff)) >>> 0;
   }
 
-  function parseColorPacked(LState, idx, defaultHex = 0xffffff) {
-    if (lua.lua_gettop(LState) < idx || lua.lua_isnil(LState, idx)) {
+  function parseColorPacked(colorVal, defaultHex = 0xffffff) {
+    if (colorVal == null) {
       return packRGBA((defaultHex >> 16) & 0xff, (defaultHex >> 8) & 0xff, defaultHex & 0xff, 255);
     }
-    if (lua.lua_isnumber(LState, idx)) {
-      const val = lua.lua_tointeger(LState, idx) >>> 0;
+    if (typeof colorVal === 'number') {
+      const val = colorVal >>> 0;
       const a = val > 0xffffff ? ((val >>> 24) & 0xff) : 255;
       return packRGBA((val >> 16) & 0xff, (val >> 8) & 0xff, val & 0xff, a);
     }
-    const str = to_jsstring(lua.lua_tostring(LState, idx)).trim();
+    const str = String(colorVal).trim();
     const clean = str.startsWith('#')
       ? str.slice(1)
       : (str.startsWith('0x') || str.startsWith('0X') ? str.slice(2) : str);
-    const num = parseInt(clean, 16) || defaultHex;
-    return packRGBA((num >> 16) & 0xff, (num >> 8) & 0xff, num & 0xff, 255);
+    const num = parseInt(clean, 16);
+    const hex = Number.isNaN(num) ? defaultHex : num;
+    return packRGBA((hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff, 255);
   }
 
-  function parseClearRGB(LState, idx, defaultHex = 0x1a1b26) {
-    const packed = parseColorPacked(LState, idx, defaultHex);
+  function applyClearColor(colorVal, defaultHex = 0x1a1b26) {
+    const packed = parseColorPacked(colorVal, defaultHex);
     clearR = (packed & 0xff) / 255;
     clearG = ((packed >>> 8) & 0xff) / 255;
     clearB = ((packed >>> 16) & 0xff) / 255;
@@ -883,7 +926,6 @@
   }
 
   function getFontGlyphSet(fontFamily, requestedSize, useAA) {
-    // Quantize baked size for smooth scaling without flooding the atlas on animated sizes
     const bakedSize = requestedSize <= 96
       ? Math.max(1, Math.round(requestedSize))
       : Math.min(256, Math.round(requestedSize / 4) * 4);
@@ -919,7 +961,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 7. Fetch Lua Files & Preload into Fengari Virtual Filesystem
+  // 7. Fetch Lua Files & Mount into WASM Lua Virtual Filesystem
   // ---------------------------------------------------------------------------
   async function readTextFile(url) {
     const res = await fetch(`${url}?t=${Date.now()}`);
@@ -930,6 +972,12 @@
   const fetchedModules = new Set();
   const luaSources = new Map();
 
+  function stripLuaComments(src) {
+    return src
+      .replace(/--\[\[[\s\S]*?\]\]/g, '')
+      .replace(/--[^\r\n]*/g, '');
+  }
+
   async function collectLuaFiles(entryPath) {
     if (fetchedModules.has(entryPath)) return;
     fetchedModules.add(entryPath);
@@ -937,9 +985,10 @@
     const code = await readTextFile(entryPath);
     luaSources.set(entryPath, code);
 
+    const cleanCode = stripLuaComments(code);
     const reqRegex = /require\s*\(?\s*["']([^"']+)["']\s*\)?/g;
     let match;
-    while ((match = reqRegex.exec(code)) !== null) {
+    while ((match = reqRegex.exec(cleanCode)) !== null) {
       const modName = match[1].replace(/\./g, '/');
       const modPath = modName.endsWith('.lua') ? `./${modName}` : `./${modName}.lua`;
       await collectLuaFiles(modPath);
@@ -949,101 +998,123 @@
   await collectLuaFiles('./main.lua');
 
   // ---------------------------------------------------------------------------
-  // 8. Initialize Fengari Lua VM & Register MEOW Engine API
+  // 8. Initialize C-Compiled Lua 5.4 (wasmoon WASM) & Register MEOW Engine API
   // ---------------------------------------------------------------------------
-  const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
-  const L = lauxlib.luaL_newstate();
-  lualib.luaL_openlibs(L);
+  const factory = new LuaFactory();
 
-  function registerLuaFn(name, fn) {
-    lua.lua_pushjsfunction(L, fn);
-    lua.lua_setglobal(L, to_luastring(name));
-  }
-
-  function luaL_tolstring_safe(LState, idx) {
-    lauxlib.luaL_tolstring(LState, idx, null);
-    const str = lua.lua_tostring(LState, -1);
-    lua.lua_pop(LState, 1);
-    return str;
-  }
-
-  lua.lua_getglobal(L, to_luastring('package'));
-  lua.lua_getfield(L, -1, to_luastring('preload'));
   for (const [path, src] of luaSources.entries()) {
     if (path === './main.lua') continue;
-    const modKey = path.replace(/^\.\//, '').replace(/\.lua$/, '').replace(/\//g, '.');
-    lua.lua_pushjsfunction(L, (LState) => {
-      const status = lauxlib.luaL_loadbuffer(
-        LState,
-        to_luastring(src),
-        src.length,
-        to_luastring(`@${path}`)
-      );
-      if (status !== lua.LUA_OK) {
-        return lua.lua_error(LState);
-      }
-      lua.lua_call(LState, 0, 1);
-      return 1;
-    });
-    lua.lua_setfield(L, -2, to_luastring(modKey));
+    const mountPath = path.replace(/^\.\//, '');
+    await factory.mountFile(mountPath, src);
   }
-  lua.lua_pop(L, 2);
+
+  const lua = await factory.createEngine();
+
+  function registerLuaFn(name, fn) {
+    lua.global.set(name, fn);
+  }
 
   // --- Screen & Resolution ---
-  registerLuaFn('set_resolution', (LState) => {
-    if (lua.lua_isnil(LState, 1) || lua.lua_isnil(LState, 2)) {
+  registerLuaFn('set_resolution', (w, h) => {
+    if (w == null || h == null) {
       virtualWidth = null;
       virtualHeight = null;
     } else {
-      virtualWidth = lua.lua_tonumber(LState, 1);
-      virtualHeight = lua.lua_tonumber(LState, 2);
+      virtualWidth = Number(w);
+      virtualHeight = Number(h);
     }
     applyLayout();
-    return 0;
   });
 
-  registerLuaFn('set_scale_mode', (LState) => {
-    scaleMode = to_jsstring(lua.lua_tostring(LState, 1)) || 'fit';
+  registerLuaFn('set_scale_mode', (mode) => {
+    scaleMode = mode != null ? String(mode) : 'fit';
     applyLayout();
-    return 0;
   });
 
-  registerLuaFn('set_canvas_filter', (LState) => {
-    canvasFilter = to_jsstring(lua.lua_tostring(LState, 1)) || 'bilinear';
+  registerLuaFn('set_canvas_filter', (filter) => {
+    canvasFilter = filter != null ? String(filter) : 'bilinear';
     applyLayout();
-    return 0;
   });
 
-  registerLuaFn('width', (LState) => {
-    lua.lua_pushnumber(LState, getVirtualWidth());
-    return 1;
-  });
+  registerLuaFn('width', () => getVirtualWidth());
+  registerLuaFn('height', () => getVirtualHeight());
 
-  registerLuaFn('height', (LState) => {
-    lua.lua_pushnumber(LState, getVirtualHeight());
-    return 1;
-  });
-
-  registerLuaFn('cls', (LState) => {
-    parseClearRGB(LState, 1, 0x1a1b26);
+  registerLuaFn('cls', (color) => {
+    applyClearColor(color, 0x1a1b26);
     currentQuads = 0;
+    activeBatch = null;
 
-    // Safe point to compact atlas between frames before any quads are emitted
     if (atlasNeedsResetNextFrame) {
       resetAndRepackAtlas();
       prevWords = 0;
     }
-    return 0;
+  });
+
+  // --- Retained Draw Batches (Zero-Overhead Static Layers) ---
+  registerLuaFn('new_batch', (existingHandle) => {
+    let batch = typeof existingHandle === 'number' ? batchByHandle[existingHandle] : null;
+    if (batch) {
+      batch.quadCount = 0;
+    } else {
+      const handle = batchByHandle.length;
+      const initialCap = 256;
+      const buf = new ArrayBuffer(initialCap * WORDS_PER_QUAD * 4);
+      batch = {
+        handle,
+        capacityQuads: initialCap,
+        buf,
+        f32: new Float32Array(buf),
+        u32: new Uint32Array(buf),
+        quadCount: 0
+      };
+      batchByHandle.push(batch);
+    }
+    activeBatch = batch;
+    return batch.handle;
+  });
+
+  registerLuaFn('end_batch', () => {
+    activeBatch = null;
+  });
+
+  registerLuaFn('draw_batch', (batchHandle) => {
+    if (typeof batchHandle !== 'number') return;
+    const batch = batchByHandle[batchHandle];
+    if (!batch || batch.quadCount === 0) return;
+
+    const copyWords = batch.quadCount * WORDS_PER_QUAD;
+
+    if (activeBatch !== null) {
+      ensureBatchCapacity(activeBatch, activeBatch.quadCount + batch.quadCount);
+      activeBatch.u32.set(
+        batch.u32.subarray(0, copyWords),
+        activeBatch.quadCount * WORDS_PER_QUAD
+      );
+      activeBatch.quadCount += batch.quadCount;
+    } else {
+      ensureQuadCapacity(currentQuads + batch.quadCount);
+      currU32.set(
+        batch.u32.subarray(0, copyWords),
+        currentQuads * WORDS_PER_QUAD
+      );
+      currentQuads += batch.quadCount;
+    }
+  });
+
+  registerLuaFn('free_batch', (batchHandle) => {
+    if (typeof batchHandle === 'number' && batchByHandle[batchHandle]) {
+      if (activeBatch && activeBatch.handle === batchHandle) {
+        activeBatch = null;
+      }
+      batchByHandle[batchHandle] = null;
+    }
   });
 
   // --- Vector & Pixel Shapes ---
-  registerLuaFn('circ', (LState) => {
-    const x = lua.lua_tonumber(LState, 1);
-    const y = lua.lua_tonumber(LState, 2);
-    const radius = lua.lua_tonumber(LState, 3);
-    const rgba = parseColorPacked(LState, 4, 0xffffff);
-    const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
-    const lw = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 1;
+  registerLuaFn('circ', (x, y, radius, color, aaArg, lwArg) => {
+    const rgba = parseColorPacked(color, 0xffffff);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
+    const lw = lwArg != null ? Number(lwArg) : 1;
 
     const halfW = lw * 0.5;
     const pad = aa ? 1.5 : 0.5;
@@ -1062,15 +1133,11 @@
       -extent, -extent, extent, extent,
       aa ? 3 : 5, radius
     );
-    return 0;
   });
 
-  registerLuaFn('circfill', (LState) => {
-    const x = lua.lua_tonumber(LState, 1);
-    const y = lua.lua_tonumber(LState, 2);
-    const radius = lua.lua_tonumber(LState, 3);
-    const rgba = parseColorPacked(LState, 4, 0xffffff);
-    const aa = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_toboolean(LState, 5) : true;
+  registerLuaFn('circfill', (x, y, radius, color, aaArg) => {
+    const rgba = parseColorPacked(color, 0xffffff);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
 
     const pad = aa ? 1.5 : 0.5;
     const extent = radius + pad;
@@ -1088,55 +1155,40 @@
       -extent, -extent, extent, extent,
       aa ? 2 : 4, radius
     );
-    return 0;
   });
 
-  registerLuaFn('rect', (LState) => {
-    const x = lua.lua_tonumber(LState, 1);
-    const y = lua.lua_tonumber(LState, 2);
-    const w = lua.lua_tonumber(LState, 3);
-    const h = lua.lua_tonumber(LState, 4);
-    const rgba = parseColorPacked(LState, 5, 0xffffff);
-    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
-    const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
+  registerLuaFn('rect', (x, y, w, h, color, aaArg, lwArg) => {
+    const rgba = parseColorPacked(color, 0xffffff);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
+    const lw = lwArg != null ? Number(lwArg) : 1;
 
     emitSolidRect(x, y, w, lw, rgba, aa);
     emitSolidRect(x, y + h - lw, w, lw, rgba, aa);
     emitSolidRect(x, y + lw, lw, Math.max(0, h - lw * 2), rgba, aa);
     emitSolidRect(x + w - lw, y + lw, lw, Math.max(0, h - lw * 2), rgba, aa);
-    return 0;
   });
 
-  registerLuaFn('rectfill', (LState) => {
-    const x = lua.lua_tonumber(LState, 1);
-    const y = lua.lua_tonumber(LState, 2);
-    const w = lua.lua_tonumber(LState, 3);
-    const h = lua.lua_tonumber(LState, 4);
-    const rgba = parseColorPacked(LState, 5, 0xffffff);
-    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
+  registerLuaFn('rectfill', (x, y, w, h, color, aaArg) => {
+    const rgba = parseColorPacked(color, 0xffffff);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
 
     emitSolidRect(x, y, w, h, rgba, aa);
-    return 0;
   });
 
-  registerLuaFn('line', (LState) => {
-    const x1 = lua.lua_tonumber(LState, 1);
-    const y1 = lua.lua_tonumber(LState, 2);
-    const x2 = lua.lua_tonumber(LState, 3);
-    const y2 = lua.lua_tonumber(LState, 4);
-    const rgba = parseColorPacked(LState, 5, 0xffffff);
-    const aa = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_toboolean(LState, 6) : true;
-    const lw = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7) ? lua.lua_tonumber(LState, 7) : 1;
+  registerLuaFn('line', (x1, y1, x2, y2, color, aaArg, lwArg) => {
+    const rgba = parseColorPacked(color, 0xffffff);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
+    const lw = lwArg != null ? Number(lwArg) : 1;
 
     if (!aa) {
       emitPixelBresenhamLine(x1, y1, x2, y2, rgba, lw);
-      return 0;
+      return;
     }
 
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
-    if (len < 0.0001) return 0;
+    if (len < 0.0001) return;
 
     const tx = dx / len;
     const ty = dy / len;
@@ -1161,27 +1213,28 @@
       -extL, -extW, extL, extW,
       6, 0
     );
-    return 0;
   });
 
-  // --- Sprites ---
-  registerLuaFn('load_spr', (LState) => {
-    const id = to_jsstring(lua.lua_tostring(LState, 1));
-    const url = to_jsstring(lua.lua_tostring(LState, 2));
-    const filter = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
-      ? to_jsstring(lua.lua_tostring(LState, 3))
-      : 'bilinear';
+  // --- Sprites (Returns integer handle; accepts integer handle OR string ID) ---
+  registerLuaFn('load_spr', (id, url, filterArg) => {
+    const nameKey = String(id);
+    const filter = filterArg != null ? String(filterArg) : 'bilinear';
+    const handle = spriteByHandle.length;
+    const entry = { handle, img: null, filter, region: null };
+    spriteByHandle.push(entry);
+    spriteByName.set(nameKey, entry);
 
     const p = new Promise((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        entry.img = img;
         let region = packSourceIntoAtlas(img, img.width, img.height, true);
         if (!region) {
           resetAndRepackAtlas();
           region = packSourceIntoAtlas(img, img.width, img.height, true);
         }
-        spriteCache.set(id, { img, filter, region });
+        entry.region = region;
         resolve();
       };
       img.onerror = () => reject(new Error(`Failed to load sprite: ${url}`));
@@ -1189,22 +1242,19 @@
     });
 
     pendingLoads.push(p);
-    return 0;
+    return handle;
   });
 
-  registerLuaFn('spr', (LState) => {
-    const id = to_jsstring(lua.lua_tostring(LState, 1));
-    const entry = spriteCache.get(id);
-    if (!entry || !entry.region) return 0;
+  registerLuaFn('spr', (idOrHandle, x, y, sxArg, syArg, rotArg, filterOverride) => {
+    const entry = typeof idOrHandle === 'number'
+      ? spriteByHandle[idOrHandle]
+      : spriteByName.get(idOrHandle);
 
-    const x = lua.lua_tonumber(LState, 2);
-    const y = lua.lua_tonumber(LState, 3);
-    const sx = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 1;
-    const sy = lua.lua_gettop(LState) >= 5 && !lua.lua_isnil(LState, 5) ? lua.lua_tonumber(LState, 5) : 1;
-    const rot = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6) ? lua.lua_tonumber(LState, 6) : 0;
-    const filterOverride = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7)
-      ? to_jsstring(lua.lua_tostring(LState, 7))
-      : null;
+    if (!entry || !entry.region) return;
+
+    const sx = sxArg != null ? sxArg : 1;
+    const sy = syArg != null ? syArg : 1;
+    const rot = rotArg != null ? rotArg : 0;
 
     const reg = entry.region;
     const modeX = (filterOverride || entry.filter) !== 'nearest' ? 1 : 0;
@@ -1244,60 +1294,55 @@
         modeX, 0
       );
     }
-    return 0;
   });
 
   // --- Custom Fonts & Glyph-Atlas Text Drawing ---
-  registerLuaFn('load_font', (LState) => {
-    const id = to_jsstring(lua.lua_tostring(LState, 1));
-    const url = to_jsstring(lua.lua_tostring(LState, 2));
-    const aa = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
-      ? lua.lua_toboolean(LState, 3)
-      : true;
+  registerLuaFn('load_font', (id, url, aaArg) => {
+    const nameKey = String(id);
+    const aa = aaArg != null ? Boolean(aaArg) : true;
+    const familyName = `MeowFont_${nameKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const handle = fontByHandle.length;
+    const entry = { handle, family: `"${familyName}"`, aa };
+    fontByHandle.push(entry);
+    fontByName.set(nameKey, entry);
 
-    const familyName = `MeowFont_${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     const fontFace = new FontFace(familyName, `url("${url}?t=${Date.now()}")`);
-
     const p = fontFace.load().then(async (loadedFace) => {
       document.fonts.add(loadedFace);
       await document.fonts.ready;
-      fontCache.set(id, { family: `"${familyName}"`, aa });
     });
     pendingLoads.push(p);
-    return 0;
+    return handle;
   });
 
-  registerLuaFn('scrprint', (LState) => {
-    const text = lua.lua_isnil(LState, 1) ? '' : to_jsstring(luaL_tolstring_safe(LState, 1));
-    if (!text) return 0;
+  registerLuaFn('scrprint', (rawText, xArg, yArg, rawSize, color, fontArg, aaArg) => {
+    if (rawText == null) return;
+    const text = String(rawText);
+    if (!text) return;
 
-    const x = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2) ? lua.lua_tonumber(LState, 2) : 0;
-    const y = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3) ? lua.lua_tonumber(LState, 3) : 0;
-    const rawSize = lua.lua_gettop(LState) >= 4 && !lua.lua_isnil(LState, 4) ? lua.lua_tonumber(LState, 4) : 16;
+    const x = xArg != null ? xArg : 0;
+    const y = yArg != null ? yArg : 0;
     const size = Math.max(1, Number(rawSize) || 16);
-    const rgba = parseColorPacked(LState, 5, 0xffffff);
-
-    const fontArg = lua.lua_gettop(LState) >= 6 && !lua.lua_isnil(LState, 6)
-      ? to_jsstring(lua.lua_tostring(LState, 6))
-      : null;
-    const aaHasArg = lua.lua_gettop(LState) >= 7 && !lua.lua_isnil(LState, 7);
-    const aaArg = aaHasArg ? lua.lua_toboolean(LState, 7) : null;
+    const rgba = parseColorPacked(color, 0xffffff);
 
     let fontFamily = 'monospace';
     let useAA = true;
 
-    if (fontArg) {
-      const cached = fontCache.get(fontArg);
+    if (fontArg != null) {
+      const cached = typeof fontArg === 'number'
+        ? fontByHandle[fontArg]
+        : fontByName.get(fontArg);
+
       if (cached) {
         fontFamily = cached.family;
         useAA = cached.aa;
       } else {
-        fontFamily = fontArg;
+        fontFamily = String(fontArg);
       }
     }
 
-    if (aaHasArg) {
-      useAA = aaArg;
+    if (aaArg != null) {
+      useAA = Boolean(aaArg);
     }
 
     const glyphSet = getFontGlyphSet(fontFamily, size, useAA);
@@ -1341,14 +1386,15 @@
 
       cursorX += gInfo.advance * scale;
     }
-
-    return 0;
   });
 
   // --- Audio Loading & Playback ---
-  registerLuaFn('load_snd', (LState) => {
-    const id = to_jsstring(lua.lua_tostring(LState, 1));
-    const url = to_jsstring(lua.lua_tostring(LState, 2));
+  registerLuaFn('load_snd', (id, url) => {
+    const nameKey = String(id);
+    const handle = soundByHandle.length;
+    const entry = { handle, buffer: null };
+    soundByHandle.push(entry);
+    soundByName.set(nameKey, entry);
 
     const p = fetch(`${url}?t=${Date.now()}`)
       .then((res) => {
@@ -1357,29 +1403,27 @@
       })
       .then((arrayBuf) => audioCtx.decodeAudioData(arrayBuf))
       .then((audioBuf) => {
-        soundCache.set(id, audioBuf);
+        entry.buffer = audioBuf;
       });
 
     pendingLoads.push(p);
-    return 0;
+    return handle;
   });
 
-  registerLuaFn('snd', (LState) => {
-    const id = to_jsstring(lua.lua_tostring(LState, 1));
-    const vol = lua.lua_gettop(LState) >= 2 && !lua.lua_isnil(LState, 2)
-      ? Math.max(0, lua.lua_tonumber(LState, 2))
-      : 1.0;
-    const panning = lua.lua_gettop(LState) >= 3 && !lua.lua_isnil(LState, 3)
-      ? Math.max(-1, Math.min(1, lua.lua_tonumber(LState, 3)))
-      : 0.0;
+  registerLuaFn('snd', (idOrHandle, volArg, panArg) => {
+    const entry = typeof idOrHandle === 'number'
+      ? soundByHandle[idOrHandle]
+      : soundByName.get(idOrHandle);
 
-    const buffer = soundCache.get(id);
-    if (!buffer) return 0;
+    if (!entry || !entry.buffer) return;
+
+    const vol = volArg != null ? Math.max(0, Number(volArg)) : 1.0;
+    const panning = panArg != null ? Math.max(-1, Math.min(1, Number(panArg))) : 0.0;
 
     unlockAudio();
 
     const source = audioCtx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = entry.buffer;
 
     const gainNode = audioCtx.createGain();
     gainNode.gain.value = vol;
@@ -1405,76 +1449,47 @@
     }
 
     source.start(0);
-    return 0;
   });
 
   // --- Input & GPU Telemetry ---
-  registerLuaFn('btn', (LState) => {
-    const rawKey = to_jsstring(lua.lua_tostring(LState, 1));
-    const mapped = keyAliases[rawKey.toLowerCase()] || rawKey;
-    const isPressed = keysDown.has(mapped) || keysDown.has(rawKey.toLowerCase());
-    lua.lua_pushboolean(LState, isPressed);
-    return 1;
+  registerLuaFn('btn', (rawKey) => {
+    const keyStr = String(rawKey);
+    const mapped = keyAliases[keyStr.toLowerCase()] || keyStr;
+    return keysDown.has(mapped) || keysDown.has(keyStr.toLowerCase());
   });
 
-  registerLuaFn('mouse_x', (LState) => {
-    lua.lua_pushnumber(LState, getMouseX());
-    return 1;
-  });
+  registerLuaFn('mouse_x', () => getMouseX());
+  registerLuaFn('mouse_y', () => getMouseY());
 
-  registerLuaFn('mouse_y', (LState) => {
-    lua.lua_pushnumber(LState, getMouseY());
-    return 1;
-  });
-
-  registerLuaFn('gpu_stats', (LState) => {
-    lua.lua_pushinteger(LState, statDrawCalls);
-    lua.lua_pushinteger(LState, statTotalBytes);
-    lua.lua_pushinteger(LState, statUploadedBytes);
-    lua.lua_pushinteger(LState, statQuadCount);
-    return 4;
+  registerLuaFn('gpu_stats', () => {
+    const stats = [statDrawCalls, statTotalBytes, statUploadedBytes, statQuadCount];
+    return LuaMultiReturn ? LuaMultiReturn.from(stats) : stats;
   });
 
   // ---------------------------------------------------------------------------
   // 9. Execute main.lua & Start 60fps-Normalized Game Loop
   // ---------------------------------------------------------------------------
-  function callLuaHook(hookName, argNum = null) {
-    lua.lua_getglobal(L, to_luastring(hookName));
-    if (lua.lua_isfunction(L, -1)) {
-      let argCount = 0;
-      if (argNum !== null) {
-        lua.lua_pushnumber(L, argNum);
-        argCount = 1;
-      }
-      if (lua.lua_pcall(L, argCount, 0, 0) !== lua.LUA_OK) {
-        const err = to_jsstring(lua.lua_tostring(L, -1));
-        lua.lua_pop(L, 1);
-        throw new Error(`Lua Error in ${hookName}(): ${err}`);
-      }
-    } else {
-      lua.lua_pop(L, 1);
-    }
-  }
-
   async function startGame() {
     try {
+      // Lua 5.1-5.3 compatibility aliases for third-party libraries in Lua 5.4
+      await lua.doString(`
+        unpack = unpack or table.unpack
+        math.atan2 = math.atan2 or math.atan
+      `);
+
       const mainSrc = luaSources.get('./main.lua');
-      const loadStatus = lauxlib.luaL_loadbuffer(
-        L,
-        to_luastring(mainSrc),
-        mainSrc.length,
-        to_luastring('@main.lua')
-      );
-      if (loadStatus !== lua.LUA_OK) {
-        throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
-      }
-      if (lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {
-        throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
+      await lua.doString(mainSrc);
+
+      const fnInit = lua.global.get('_init');
+      if (typeof fnInit === 'function') {
+        await fnInit();
       }
 
-      callLuaHook('_init');
       flushFrame();
       await Promise.all(pendingLoads);
+
+      const fnUpdate = lua.global.get('_update');
+      const fnDraw = lua.global.get('_draw');
 
       let lastTime = performance.now();
       let running = true;
@@ -1486,8 +1501,8 @@
         const dt = elapsedMs / (1000 / 60); // 1.0 at 60 FPS
 
         try {
-          callLuaHook('_update', dt);
-          callLuaHook('_draw');
+          if (typeof fnUpdate === 'function') fnUpdate(dt);
+          if (typeof fnDraw === 'function') fnDraw();
           flushFrame();
           requestAnimationFrame(frame);
         } catch (loopErr) {

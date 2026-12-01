@@ -16,7 +16,8 @@ function _init()
         cx=0,
         cy=0,
         cool=0,
-        h=4
+        h=4,
+        inv=0
     }
 
     mustimer = -1
@@ -161,9 +162,10 @@ function _update(dt)
         end
     end
     blcount = blcount - 1
-    if not blink then
+    if (not blink) or (p.inv > 0) then
         table.insert(e, {x=p.x-p.cx,y=p.y-p.cy,s="R" .. p.d,d=0})
     end
+    p.inv = p.inv - (1 * dt)
     for i = 1, #s do
         ssx=s[i].x-p.cx -- so fucking close to sex
         ssy=s[i].y-p.cy -- SUSSYYYY
@@ -229,10 +231,11 @@ function _update(dt)
         else
             s[i].d = "R"
         end
-        if ((s[i].x  < p.x+70) and (s[i].x  > p.x-70)) and ((s[i].y  < p.y+70) and (s[i].y  > p.y-70)) then
+        if (((s[i].x  < p.x+70) and (s[i].x  > p.x-70)) and ((s[i].y  < p.y+70) and (s[i].y  > p.y-70))) and p.inv <= 0 then
             p.vx=(p.vx)-(0-(math.cos(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
             p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
             p.h = p.h - 1
+            p.inv = 60
         end
     end
     spr("G",

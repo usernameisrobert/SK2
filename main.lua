@@ -17,7 +17,7 @@ function _init()
         cy=0,
         cool=0,
         h=4,
-        inv=999999
+        inv=0
     }
 
     mustimer = -1
@@ -64,7 +64,7 @@ function _init()
     load_snd("SH","./gunshot.wav")
     load_snd("son1","./SKOST.mp3")
 
-    for i = 1, 5000 do
+    for i = 1, 50 do
         c=math.random(2)
         if c==2 then
             table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=7, c=c})

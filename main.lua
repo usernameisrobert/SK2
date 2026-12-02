@@ -265,7 +265,7 @@ function _update(dt)
             p.h = p.h - 1
             p.inv = 60
         end
-        spr("0"..s[i].h.."_SlimeHeart.png", s[i].x,(s[i].y)-60,5,5)
+        spr("H"..s[i].h, s[i].x,(s[i].y)-60,5,5)
     end
     if p.h <= 0 then
         rectfill(0,0,width(),height(),0xff0000)

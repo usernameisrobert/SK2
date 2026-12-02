@@ -73,9 +73,9 @@ function _init()
     for i = 1, 50 do
         c=math.random(2)
         if c==2 then
-            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=7, mh=7, c=c})
+            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=7, mh=7, c=c, sh=0})
         else
-            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=3, mh=3, c=c})
+            table.insert(s, {x=math.random()*6000-3000, y=math.random()*6000-3000, d="D", h=3, mh=3, c=c, sh=0})
         end
     end
 end
@@ -201,6 +201,7 @@ function _update(dt)
             if ((b[i].x > s[j].x-40) and (b[i].x < s[j].x+40)) and ((b[i].y > s[j].y-40) and (b[i].y < s[j].y+40)) then
                 b[i].t = 0
                 s[j].h = s[j].h - 1
+                s[j].sh = 16
                 if s[j].h == 0 then
                     table.remove(s,j)
                 end
@@ -265,7 +266,8 @@ function _update(dt)
             p.h = p.h - 1
             p.inv = 60
         end
-        spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), s[i].x - p.cx,((s[i].y)-60) - p.cy,5,5)
+        spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), (s[i].x - p.cx) + ((math.random()-0.5)*s[i].sh),((s[i].y)-60) - p.cy,5,5)
+        s[i].sh = s[i].sh - 1
     end
     if p.h <= 0 then
         rectfill(0,0,width(),height(),0xff0000)

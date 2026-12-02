@@ -270,7 +270,9 @@ function _update(dt)
             s[i].sh = 0
         end
         spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), (s[i].x - p.cx) + ((math.random()-0.5)*s[i].sh),(s[i].y - p.cy) + ((math.random()-0.5)*s[i].sh),5,5)
-        s[i].sh = s[i].sh - 1
+        if s[i].sh > 0 then
+            s[i].sh = s[i].sh - 1
+        end
     end
     if p.h <= 0 then
         rectfill(0,0,width(),height(),0xff0000)

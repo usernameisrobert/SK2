@@ -1467,29 +1467,74 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
   });
 
   // ---------------------------------------------------------------------------
-  // 9. Execute main.lua & Start 60fps-Normalized Game Loop
+  // 9. Execute main.lua & Start 60fps-Normalized Game Loop with Lua Tracebacks
   // ---------------------------------------------------------------------------
   async function startGame() {
     try {
-      // Lua 5.1-5.3 compatibility aliases for third-party libraries in Lua 5.4
-      await lua.doString(`
+      const mainSrc = luaSources.get('./main.lua');
+      lua.global.set('__meow_main_src', mainSrc);
+
+      const bootErr = await lua.doString(`
         unpack = unpack or table.unpack
         math.atan2 = math.atan2 or math.atan
+
+        local function __meow_traceback(err)
+          return debug.traceback(tostring(err), 2)
+        end
+
+        local chunk, load_err = load(__meow_main_src, "@main.lua", "t")
+        __meow_main_src = nil
+        if not chunk then
+          return tostring(load_err)
+        end
+
+        local ok, run_err = xpcall(chunk, __meow_traceback)
+        if not ok then
+          return tostring(run_err)
+        end
+
+        function __meow_call_init()
+          if type(_init) == "function" then
+            local ok, err = xpcall(_init, __meow_traceback)
+            if not ok then return tostring(err) end
+          end
+          return nil
+        end
+
+        function __meow_call_update(dt)
+          if type(_update) == "function" then
+            local ok, err = xpcall(_update, __meow_traceback, dt)
+            if not ok then return tostring(err) end
+          end
+          return nil
+        end
+
+        function __meow_call_draw()
+          if type(_draw) == "function" then
+            local ok, err = xpcall(_draw, __meow_traceback)
+            if not ok then return tostring(err) end
+          end
+          return nil
+        end
+
+        return nil
       `);
 
-      const mainSrc = luaSources.get('./main.lua');
-      await lua.doString(mainSrc);
+      if (bootErr) {
+        throw new Error(bootErr);
+      }
 
-      const fnInit = lua.global.get('_init');
-      if (typeof fnInit === 'function') {
-        await fnInit();
+      const fnInit = lua.global.get('__meow_call_init');
+      const initErr = await fnInit();
+      if (initErr) {
+        throw new Error(initErr);
       }
 
       flushFrame();
       await Promise.all(pendingLoads);
 
-      const fnUpdate = lua.global.get('_update');
-      const fnDraw = lua.global.get('_draw');
+      const fnUpdate = lua.global.get('__meow_call_update');
+      const fnDraw = lua.global.get('__meow_call_draw');
 
       let lastTime = performance.now();
       let running = true;
@@ -1501,8 +1546,12 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
         const dt = elapsedMs / (1000 / 60); // 1.0 at 60 FPS
 
         try {
-          if (typeof fnUpdate === 'function') fnUpdate(dt);
-          if (typeof fnDraw === 'function') fnDraw();
+          const updErr = fnUpdate(dt);
+          if (updErr) throw new Error(updErr);
+
+          const drwErr = fnDraw();
+          if (drwErr) throw new Error(drwErr);
+
           flushFrame();
           requestAnimationFrame(frame);
         } catch (loopErr) {

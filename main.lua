@@ -99,7 +99,7 @@ function _update(dt)
     table.insert(etx,{t="blcount = "..blcount,x=16,y=220,c=0xffffff,ol=true,s=32})
     cls()
     if mustimer <= 0 and mustimer > -1 then
-        snd("son1")
+        snd("son1", 0.5)
         mustimer = 3141
     end
     if mustimer > 0 then

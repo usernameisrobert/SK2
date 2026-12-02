@@ -265,7 +265,7 @@ function _update(dt)
             p.h = p.h - 1
             p.inv = 60
         end
-        spr("H"..s[i].h, s[i].x - p.cx,((s[i].y)-60) - p.cx,5,5)
+        spr("H"..s[i].h, s[i].x - p.cx,((s[i].y)-60) - p.cy,5,5)
     end
     if p.h <= 0 then
         rectfill(0,0,width(),height(),0xff0000)

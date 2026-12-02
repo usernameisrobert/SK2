@@ -1,6 +1,12 @@
 import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/+esm';
 
 (async function () {
+  class LuaRawError {
+    constructor(message) {
+      this.message = String(message);
+    }
+  }
+
   function getErrorOverlay() {
     let el = document.getElementById('error-overlay');
     if (!el && document.body) {
@@ -26,8 +32,17 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
   }
 
   function showError(err) {
-    console.error(err);
     const el = getErrorOverlay();
+    if (err instanceof LuaRawError) {
+      console.error(err.message);
+      if (el) {
+        el.style.display = 'block';
+        el.textContent = err.message;
+      }
+      return;
+    }
+
+    console.error(err);
     if (el) {
       el.style.display = 'block';
       el.textContent = String(err && err.stack ? err.stack : err);
@@ -1467,7 +1482,7 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
   });
 
   // ---------------------------------------------------------------------------
-  // 9. Execute main.lua & Start 60fps-Normalized Game Loop with Lua Tracebacks
+  // 9. Execute main.lua & Start 60fps-Normalized Game Loop with Raw Lua Errors
   // ---------------------------------------------------------------------------
   async function startGame() {
     try {
@@ -1477,9 +1492,12 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
       const bootErr = await lua.doString(`
         unpack = unpack or table.unpack
         math.atan2 = math.atan2 or math.atan
+        math.pow = math.pow or function(a, b) return a ^ b end
 
         local function __meow_traceback(err)
-          return debug.traceback(tostring(err), 2)
+          local tb = debug.traceback(tostring(err), 2)
+          tb = tb:gsub("\\n\\t%[C%]: in function 'xpcall'.*$", "")
+          return tb
         end
 
         local chunk, load_err = load(__meow_main_src, "@main.lua", "t")
@@ -1521,13 +1539,13 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
       `);
 
       if (bootErr) {
-        throw new Error(bootErr);
+        throw new LuaRawError(bootErr);
       }
 
       const fnInit = lua.global.get('__meow_call_init');
       const initErr = await fnInit();
       if (initErr) {
-        throw new Error(initErr);
+        throw new LuaRawError(initErr);
       }
 
       flushFrame();
@@ -1547,10 +1565,10 @@ import { LuaFactory, LuaMultiReturn } from 'https://cdn.jsdelivr.net/npm/wasmoon
 
         try {
           const updErr = fnUpdate(dt);
-          if (updErr) throw new Error(updErr);
+          if (updErr) throw new LuaRawError(updErr);
 
           const drwErr = fnDraw();
-          if (drwErr) throw new Error(drwErr);
+          if (drwErr) throw new LuaRawError(drwErr);
 
           flushFrame();
           requestAnimationFrame(frame);

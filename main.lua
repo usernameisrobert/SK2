@@ -266,6 +266,9 @@ function _update(dt)
             p.h = p.h - 1
             p.inv = 60
         end
+        if not s[i].sh then
+            s[i].sh = 0
+        end
         spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), (s[i].x - p.cx) + ((math.random()-0.5)*s[i].sh),((s[i].y)-60) - p.cy,5,5)
         s[i].sh = s[i].sh - 1
     end

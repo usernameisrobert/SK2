@@ -61,6 +61,12 @@ function _init()
     load_spr("B","./bullet.png","nearest")
     load_spr("TG","./grass.png","nearest")
     load_spr("TS","./sand.png","nearest")
+    load_spr("H0","./00_SlimeHeart.png","nearest")
+    load_spr("H1","./01_SlimeHeart.png","nearest")
+    load_spr("H2","./02_SlimeHeart.png","nearest")
+    load_spr("H3","./03_SlimeHeart.png","nearest")
+    load_spr("H4","./04_SlimeHeart.png","nearest")
+    load_spr("H5","./05_SlimeHeart.png","nearest")
     load_snd("SH","./gunshot.wav")
     load_snd("son1","./SKOST.mp3")
 
@@ -184,7 +190,6 @@ function _update(dt)
             else
                 table.insert(e, {x=ssx,y=ssy,s="G" .. s[i].d,d=0})
             end
-            table.insert(etx, {x=ssx,y=(ssy)-60,s=16,c=0xffffff,t=s[i].h})
         end
     end
     for i = #b, 1, -1 do
@@ -260,6 +265,7 @@ function _update(dt)
             p.h = p.h - 1
             p.inv = 60
         end
+        spr("0"..s[i].h.."_SlimeHeart.png", s[i].x,(s[i].y)-60,5,5)
     end
     if p.h <= 0 then
         rectfill(0,0,width(),height(),0xff0000)

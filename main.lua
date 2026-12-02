@@ -269,7 +269,7 @@ function _update(dt)
         if not s[i].sh then
             s[i].sh = 0
         end
-        spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), (s[i].x - p.cx) + ((math.random()-0.5)*s[i].sh),(s[i].y - p.cy) + ((math.random()-0.5)*s[i].sh),5,5)
+        spr("H"..math.floor(((0-(s[i].h/s[i].mh))+1)*5), (s[i].x - p.cx) + ((math.random()-0.5)*s[i].sh),(s[i].y - p.cy) - 60 + ((math.random()-0.5)*s[i].sh),5,5)
         if s[i].sh > 0 then
             s[i].sh = s[i].sh - 1
         end

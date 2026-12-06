@@ -291,5 +291,7 @@ function _update(dt)
     spr("PH"..math.max(math.min(math.floor(((0-(p.h-1)*2)+1)*5),2),0),148 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
     spr("PH"..math.max(math.min(math.floor(((0-(p.h-2)*2)+1)*5),2),0),248 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
     spr("PH"..math.max(math.min(math.floor(((0-(p.h-3)*2)+1)*5),2),0),348 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
-    p.sh = p.sh - 1
+    if p.sh > 0 then
+        p.sh = p.sh - 1
+    end
 end

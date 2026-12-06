@@ -18,6 +18,7 @@ function _init()
         cool=0,
         h=4,
         inv=0
+        sh=0
     }
 
     mustimer = -1
@@ -257,6 +258,7 @@ function _update(dt)
             p.vy=((p.vy))-(0-(math.sin(math.atan(((p.y)+20)-s[i].y, (p.x)-s[i].x))*16))
             p.h = p.h - 1
             p.inv = 60
+            p.sh = 30
         end
         if not s[i].sh then
             s[i].sh = 0
@@ -285,8 +287,9 @@ function _update(dt)
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
-    spr("PH"..math.max(math.min(math.floor(((0-(p.h)*2)+1)*5),2),0),48,48,5,5)
-    spr("PH"..math.max(math.min(math.floor(((0-(p.h-1)*2)+1)*5),2),0),148,48,5,5)
-    spr("PH"..math.max(math.min(math.floor(((0-(p.h-2)*2)+1)*5),2),0),248,48,5,5)
-    spr("PH"..math.max(math.min(math.floor(((0-(p.h-3)*2)+1)*5),2),0),348,48,5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h)*2)+1)*5),2),0),48 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-1)*2)+1)*5),2),0),148 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-2)*2)+1)*5),2),0),248 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-3)*2)+1)*5),2),0),348 + ((math.random()-0.5)*p.sh),48 + ((math.random()-0.5)*p.sh),5,5)
+    p.sh = p.sh - 1
 end

@@ -286,4 +286,5 @@ function _update(dt)
         table.remove(etx,i)
     end
     spr("PH"..math.max(math.min(math.floor(((0-(p.h)*2)+1)*5),2),0),48,48,5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-1)*2)+1)*5),2),0),96,48,5,5)
 end

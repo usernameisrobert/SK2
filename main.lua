@@ -67,6 +67,9 @@ function _init()
     load_spr("H3","./03_SlimeHeart.png","nearest")
     load_spr("H4","./04_SlimeHeart.png","nearest")
     load_spr("H5","./05_SlimeHeart.png","nearest")
+    load_spr("PH0","./00_playerhearts.png","nearest")
+    load_spr("PH1","./01_playerhearts.png","nearest")
+    load_spr("PH2","./02_playerhearts.png","nearest")
     load_snd("SH","./gunshot.wav")
     load_snd("son1","./SKOST.mp3")
 
@@ -87,7 +90,6 @@ end
 function _update(dt)
     dt = dt or 1
     if dt > 6 then dt = 6 end
-    table.insert(etx,{t=p.h,x=16,y=16,c=0xff0000,ol=true,s=64})
     if blink then
         tempblink = "true"
     else
@@ -283,4 +285,5 @@ function _update(dt)
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
+    spr("PH"..math.floor(((0-(p.h))+1)*5),30,30,,5,5)
 end

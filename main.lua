@@ -287,4 +287,6 @@ function _update(dt)
     end
     spr("PH"..math.max(math.min(math.floor(((0-(p.h)*2)+1)*5),2),0),48,48,5,5)
     spr("PH"..math.max(math.min(math.floor(((0-(p.h-1)*2)+1)*5),2),0),148,48,5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-2)*2)+1)*5),2),0),248,48,5,5)
+    spr("PH"..math.max(math.min(math.floor(((0-(p.h-3)*2)+1)*5),2),0),348,48,5,5)
 end

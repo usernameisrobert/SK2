@@ -223,16 +223,6 @@ function _update(dt)
         spr(e[mx].s,e[mx].x,e[mx].y,5,5,e[mx].d)
         table.remove(e,mx)
     end
-    for i = #etx, 1, -1 do
-        if etx[i].ol then
-            scrprint(etx[i].t,(etx[i].x)+(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
-            scrprint(etx[i].t,etx[i].x,(etx[i].y)+(etx[i].s*0.125),etx[i].s,0x000000,"main")
-            scrprint(etx[i].t,(etx[i].x)-(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
-            scrprint(etx[i].t,etx[i].x,(etx[i].y)-(etx[i].s*0.125),etx[i].s,0x000000,"main")
-        end
-        scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
-        table.remove(etx,i)
-    end
     if math.random() < (1 - ((1 - (1/80)) ^ dt)) and #s < 100 then
         d=math.random()*(math.pi*2)
         c=math.random(2)
@@ -283,4 +273,14 @@ function _update(dt)
     4, 
     4, 
     math.pi+math.atan((p.y-p.cy)-mouse_y(), (p.x-p.cx)-mouse_x()))
+    for i = #etx, 1, -1 do
+        if etx[i].ol then
+            scrprint(etx[i].t,(etx[i].x)+(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,etx[i].x,(etx[i].y)+(etx[i].s*0.125),etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,(etx[i].x)-(etx[i].s*0.125),etx[i].y,etx[i].s,0x000000,"main")
+            scrprint(etx[i].t,etx[i].x,(etx[i].y)-(etx[i].s*0.125),etx[i].s,0x000000,"main")
+        end
+        scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
+        table.remove(etx,i)
+    end
 end

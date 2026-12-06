@@ -17,7 +17,7 @@ function _init()
         cy=0,
         cool=0,
         h=4,
-        inv=0
+        inv=0,
         sh=0
     }
 

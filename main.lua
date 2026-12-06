@@ -285,5 +285,5 @@ function _update(dt)
         scrprint(etx[i].t,etx[i].x,etx[i].y,etx[i].s,etx[i].c,"main")
         table.remove(etx,i)
     end
-    spr("PH"..math.min(math.floor(((0-(p.h)*2)+1)*5),2),48,48,5,5)
+    spr("PH"..math.min(math.floor(((0-(p.h)*2)+1)),2),48,48,5,5)
 end
